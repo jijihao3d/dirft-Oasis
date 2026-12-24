@@ -1,165 +1,355 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>游離綠洲</title>
-    <link rel="icon" type="image/x-icon"
-        href="https://res.cloudinary.com/dmubz986b/image/upload/v1757677442/logo_zeyggy.ico">
+    <title>游離綠洲 DIRFT OASIS — 迷幻搖滾音樂祭</title>
+    <link rel="icon" type="image/x-icon" href="img/logo.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500;1,700&family=Fraunces:ital,opsz,wght@0,9..144,700..900;1,9..144,700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700;900&family=Shrikhand&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="reset.css">
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
     <header>
-        <nav class="heder">
-            <a href="#">
-                <img src="img/logo-01.png" class="logopng">
+        <nav class="heder" aria-label="主導覽列">
+            <a href="#index" class="nav-logo-link" aria-label="游離綠洲首頁">
+                <img src="img/logo-01.png" class="logopng" alt="DIRFT OASIS 游離綠洲 Logo">
             </a>
-            <ul class="hederul">
 
-                <li><a href="#index">NEWS</a></li>
+            <ul class="hederul">
+                <li><a href="#index">MANIFESTO</a></li>
                 <li><a href="#lineUp">LINE UP</a></li>
                 <li><a href="#timeTable">TIME TABLE</a></li>
-                <li><a href="#price">TICKET</a></li>
-                <li><a href="#price">MAP</a></li>
+                <li><a href="#price">TICKETS</a></li>
+                <li><a href="#map">VENUE</a></li>
             </ul>
 
-            <button class="hambur">
-                <span class="bar"></span>
-                <span class="bar"></span>
-                <span class="bar"></span>
-            </button>
+            <div class="nav-right-group">
+                <!-- 常駐迷幻 LIVE 符號傳送門 (桌機與手機皆可見，點擊直達 live.html 現場數位孿生) -->
+                <a href="live.html" class="live-nav-portal" id="navLivePortal" aria-label="點擊 LIVE 符號進入現場數位孿生頁面" title="前往現場數位孿生 · 游離場域">
+                    <span class="live-eye-mark" aria-hidden="true">
+                        <svg viewBox="0 0 40 40" width="26" height="26">
+                            <circle cx="20" cy="20" r="18" fill="#0B110E" stroke="#C8A97E" stroke-width="1.4" />
+                            <circle cx="20" cy="20" r="13.5" fill="none" stroke="rgba(244,93,28,0.45)" stroke-width="1" stroke-dasharray="3 2" />
+                            <path d="M8 20 Q20 10 32 20 Q20 30 8 20 Z" fill="#EFE9DC" stroke="#C8A97E" stroke-width="1.2" />
+                            <circle cx="20" cy="20" r="4.6" fill="#2D6E59" />
+                            <circle cx="20" cy="20" r="2.2" fill="#F45D1C" />
+                            <path d="M20 25 Q23 30 20 33 Q17 30 20 25 Z" fill="#6EC6CA" />
+                        </svg>
+                    </span>
+                    <span class="live-wordmark">LIVE</span>
+                    <span class="live-nav-detail" id="navLiveDetail">現場孿生 ↗</span>
+                </a>
+
+                <button class="hambur" type="button" aria-label="開啟導覽選單" aria-expanded="false">
+                    <span class="bar"></span>
+                    <span class="bar"></span>
+                    <span class="bar"></span>
+                </button>
+            </div>
         </nav>
     </header>
-    <main class="main">
-        <section id="index">
-            <div class="headLogo">
-                游離綠洲
-                <div class="headContent">意識憑聲音出走 靈魂在遠方生長</div>
-            </div>
-            <button class="btn1">立即訂票</button>
-            <button class="btn2">了解更多</button>
-            <div class="wave">
-                <img src="img/gradient.png">
-            </div>
 
+    <main class="main">
+        <!-- ═══ HERO：不對稱 70 年代黑膠雙開封套海報 × 大型黑膠流淚之眼 LIVE 傳送門 ═══ -->
+        <section id="index">
+            <div class="hero-scrim" aria-hidden="true"></div>
+            <div class="hero-grid">
+                <div class="hero-content">
+                    <div class="hero-obi-strip">
+                        <span>SIDE A · 33⅓ RPM</span>
+                        <span class="obi-sep">✦</span>
+                        <span>25°09′56″N 121°34′22″E</span>
+                        <span class="obi-sep">✦</span>
+                        <span>陽明山擎天崗</span>
+                    </div>
+                    <h1 class="headLogo">
+                        <span class="headLogo-zh">游離綠洲</span>
+                        <span class="headLogo-en">PSYCHEDELIC ROCK FESTIVAL</span>
+                    </h1>
+                    <p class="headContent">
+                        <em>意識憑聲音出走</em>
+                        <span>靈魂在遠方生長</span>
+                    </p>
+                    <div class="hero-actions">
+                        <a href="#price" class="btn-ticket-primary">撕票入場 · 立即訂票</a>
+                        <a href="#lineUp" class="btn-poster-ghost">探索陣容與時段</a>
+                    </div>
+                </div>
+
+                <!-- 主視覺大型「旋轉黑膠 × 流淚之眼」LIVE 符號傳送門 -->
+                <div class="hero-live-wrap">
+                    <a href="live.html" class="hero-live-medallion" id="heroLiveMedallion" aria-label="點擊 LIVE 符號進入游離綠洲現場數位孿生">
+                        <div class="medallion-aura" aria-hidden="true"></div>
+                        <svg class="medallion-ring-svg" viewBox="0 0 220 220" aria-hidden="true">
+                            <defs>
+                                <path id="heroRingPath" d="M110,110 m-82,0 a82,82 0 1,1 164,0 a82,82 0 1,1 -164,0" />
+                            </defs>
+                            <circle cx="110" cy="110" r="102" fill="#0B0F0D" stroke="#C8A97E" stroke-width="1.5" />
+                            <circle cx="110" cy="110" r="93" fill="none" stroke="rgba(210,228,232,0.16)" stroke-width="0.9" />
+                            <circle cx="110" cy="110" r="87" fill="none" stroke="rgba(210,228,232,0.12)" stroke-width="0.9" />
+                            <circle cx="110" cy="110" r="68" fill="none" stroke="rgba(244,93,28,0.4)" stroke-width="1" stroke-dasharray="4 3" />
+                            <text fill="#EAE2CF" font-family="Space Mono, monospace" font-size="10.5" letter-spacing="2.8">
+                                <textPath href="#heroRingPath" startOffset="0%">★ DIRFT OASIS ★ LIVE FIELD ★ 33⅓ RPM ★ ENTER TWIN </textPath>
+                            </text>
+                        </svg>
+                        <div class="medallion-core">
+                            <svg class="medallion-eye" viewBox="0 0 80 58" aria-hidden="true">
+                                <path d="M6 26 Q40 -4 74 26 Q40 52 6 26 Z" fill="#EFE9DC" stroke="#C8A97E" stroke-width="2" />
+                                <circle cx="40" cy="25" r="12" fill="#2B6E58" />
+                                <circle cx="40" cy="25" r="5.5" fill="#F45D1C" />
+                                <circle cx="36" cy="21" r="2.2" fill="#FFFFFF" />
+                                <path d="M40 37 Q47 47 40 55 Q33 47 40 37 Z" fill="#6EC6CA" />
+                            </svg>
+                            <span class="medallion-live-text">LIVE</span>
+                        </div>
+                    </a>
+                    <div class="hero-live-caption" id="heroLiveCaption">
+                        <span class="caption-badge" id="heroLiveBadge">LIVE</span>
+                        <span id="heroLiveText">載入現場舞台與攤位即時狀態…</span>
+                    </div>
+                    <p class="hero-live-hint">點擊 LIVE 符號進入現場數位孿生 →</p>
+                </div>
+            </div>
+            <div class="wave">
+                <img src="img/gradient.png" alt="">
+            </div>
         </section>
 
-        <section id="lineUp">
+        <!-- ═══ LINE UP：黑膠封套畫廊雙向跑馬燈 ═══ -->
+        <section id="lineUp" aria-labelledby="lineUpTitle">
+            <div class="poster-section-head">
+                <span class="poster-kicker">✦ SONIC COVENANT · 演出陣容</span>
+                <h2 class="poster-title" id="lineUpTitle">幻覺與回聲的雙日聚會</h2>
+                <p class="poster-desc">十七組迷幻搖滾、瞪鞋、後搖、工業噪音與前衛民謠樂隊，在陽明山雲霧與沉水黑膠之間輪番奏響。</p>
+            </div>
             <div class="runFrame">
                 <div class="runContainer">
                     <div class="runR">
-                        <div class="bandPic"><img src="img/artist-9 1.png"></div>
-                        <div class="bandPic"><img src="img/artist-8 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-7 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-6 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-5 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-4 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-9 1.png"></div>
-                        <div class="bandPic"><img src="img/artist-8 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-7 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-6 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-5 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-4 1.jpg"></div>
+                        <div class="bandPic"><img src="img/artist-9 1.png" alt="Pigeon Skeleton"></div>
+                        <div class="bandPic"><img src="img/artist-8 1.jpg" alt="熔化的羅盤"></div>
+                        <div class="bandPic"><img src="img/artist-7 1.jpg" alt="Wormhole Greenhouse"></div>
+                        <div class="bandPic"><img src="img/artist-6 1.jpg" alt="電線上的海市蜃樓"></div>
+                        <div class="bandPic"><img src="img/artist-5 1.jpg" alt="Wormhole Greenhouse"></div>
+                        <div class="bandPic"><img src="img/artist-4 1.jpg" alt="軟體動物俱樂部"></div>
+                        <div class="bandPic"><img src="img/artist-9 1.png" alt="" aria-hidden="true"></div>
+                        <div class="bandPic"><img src="img/artist-8 1.jpg" alt="" aria-hidden="true"></div>
+                        <div class="bandPic"><img src="img/artist-7 1.jpg" alt="" aria-hidden="true"></div>
+                        <div class="bandPic"><img src="img/artist-6 1.jpg" alt="" aria-hidden="true"></div>
+                        <div class="bandPic"><img src="img/artist-5 1.jpg" alt="" aria-hidden="true"></div>
+                        <div class="bandPic"><img src="img/artist-4 1.jpg" alt="" aria-hidden="true"></div>
                     </div>
                     <div class="runL">
-                        <div class="bandPic"><img src="img/artist-10 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-12 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-1 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-2 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-3 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-11 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-10 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-12 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-1 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-2 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-3 1.jpg"></div>
-                        <div class="bandPic"><img src="img/artist-11 1.jpg"></div>
+                        <div class="bandPic"><img src="img/artist-10 1.jpg" alt="塑膠神諭"></div>
+                        <div class="bandPic"><img src="img/artist-12 1.jpg" alt="高麗菜救世主"></div>
+                        <div class="bandPic"><img src="img/artist-1 1.jpg" alt="失眠溫度計"></div>
+                        <div class="bandPic"><img src="img/artist-2 1.jpg" alt="鏡中蛞蝓"></div>
+                        <div class="bandPic"><img src="img/artist-3 1.jpg" alt="Tinnitus Society"></div>
+                        <div class="bandPic"><img src="img/artist-11 1.jpg" alt="Breathing Pond"></div>
+                        <div class="bandPic"><img src="img/artist-10 1.jpg" alt="" aria-hidden="true"></div>
+                        <div class="bandPic"><img src="img/artist-12 1.jpg" alt="" aria-hidden="true"></div>
+                        <div class="bandPic"><img src="img/artist-1 1.jpg" alt="" aria-hidden="true"></div>
+                        <div class="bandPic"><img src="img/artist-2 1.jpg" alt="" aria-hidden="true"></div>
+                        <div class="bandPic"><img src="img/artist-3 1.jpg" alt="" aria-hidden="true"></div>
+                        <div class="bandPic"><img src="img/artist-11 1.jpg" alt="" aria-hidden="true"></div>
                     </div>
                 </div>
             </div>
-
-
         </section>
 
-        <section id="timeTable">
+        <!-- ═══ TIME TABLE：彩繪鉛條玻璃雙日時刻表 ═══ -->
+        <section id="timeTable" aria-labelledby="timeTableTitle">
             <div class="waveR">
-                <img src="img/gradient.png">
+                <img src="img/gradient.png" alt="">
             </div>
+
+            <div class="poster-section-head poster-section-head--light">
+                <span class="poster-kicker">✦ STAINED-GLASS SCHEDULE · 雙日時刻表</span>
+                <h2 class="poster-title" id="timeTableTitle">滋長與遠行的時刻儀式</h2>
+            </div>
+
+            <!-- 鉛條玻璃即時狀態橫條：點擊導向 live.html -->
+            <a href="live.html" class="timetable-sync-plaque" id="timetableSyncStrip" title="前往現場數位孿生頁面查看舞台即時播報與排隊人潮">
+                <span class="plaque-live-dot"></span>
+                <span>正在讀取現場舞台動態…</span>
+            </a>
+
             <div class="tableFrame">
                 <div class="tablesolo">
-                    <img src="img/timeTable-01 1.png" class="tablepic">
-                    <img src="img/timeTable-02 1.png" class="tablepic">
+                    <img src="img/timeTable-01 1.png" class="tablepic" alt="活動演出時間表 第一天 SIDE A">
+                    <img src="img/timeTable-02 1.png" class="tablepic" alt="活動演出時間表 第二天 SIDE B">
                 </div>
-
             </div>
+
+            <!-- ═══ TICKETS：70 年代齒孔撕票存根 × 復古油畫濾鏡地圖 ═══ -->
             <div class="priceContainer" id="price">
-                <div class="price">
-                    <div class="type-margin">
-                        <span class="type">單日通行票</span>
-                        <p class="cost">$2100</p>
-                    </div>
-                    <div class="type-margin">
-                        <span class="type">雙日通行票</span>
-                        <p class="cost">$3500</p>
-                    </div>
-                    <div class="type-margin">
-                        <span class="type">身障通行票</span>
-                        <p class="cost">$1400</p>
+                <div class="ticket-deck" aria-label="通行票券">
+                    <div class="ticket-deck-head">
+                        <span class="poster-kicker">✦ ADMIT ONE · 通行票根</span>
+                        <h3>選擇你的迷幻通行證</h3>
                     </div>
 
+                    <button type="button" class="ticket-stub" data-ticket-name="單日通行票" data-ticket-price="2100">
+                        <div class="stub-main">
+                            <span class="stub-serial">NO. 01971 · SIDE A OR B</span>
+                            <strong class="stub-name">單日通行票</strong>
+                            <span class="stub-note">任選一日入場 · 雙舞台自由遊走</span>
+                        </div>
+                        <div class="stub-perf" aria-hidden="true"></div>
+                        <div class="stub-price-box">
+                            <span class="stub-currency">NT$</span>
+                            <strong class="stub-cost">2,100</strong>
+                        </div>
+                    </button>
+
+                    <button type="button" class="ticket-stub ticket-stub--featured" data-ticket-name="雙日通行票" data-ticket-price="3500">
+                        <div class="stub-main">
+                            <span class="stub-serial">★ NO. 01972 · FULL PASS</span>
+                            <strong class="stub-name">雙日通行票</strong>
+                            <span class="stub-note">完整體驗兩日 18 場演出與夜幕星雲</span>
+                        </div>
+                        <div class="stub-perf" aria-hidden="true"></div>
+                        <div class="stub-price-box">
+                            <span class="stub-currency">NT$</span>
+                            <strong class="stub-cost">3,500</strong>
+                        </div>
+                    </button>
+
+                    <button type="button" class="ticket-stub" data-ticket-name="身障通行票" data-ticket-price="1400">
+                        <div class="stub-main">
+                            <span class="stub-serial">NO. 01973 · ACCESS PASS</span>
+                            <strong class="stub-name">身障通行票</strong>
+                            <span class="stub-note">需持有效證明文件 · 附專屬觀演協助</span>
+                        </div>
+                        <div class="stub-perf" aria-hidden="true"></div>
+                        <div class="stub-price-box">
+                            <span class="stub-currency">NT$</span>
+                            <strong class="stub-cost">1,400</strong>
+                        </div>
+                    </button>
                 </div>
-                <div class="map-container">
-                    <div class="map-text">
-                        <p>陽明山 擎天崗</p>
+
+                <div class="map-frame" id="map">
+                    <div class="map-frame-head">
+                        <span class="poster-kicker">✦ SACRED GROUNDS · 場地座標</span>
+                        <h3 class="map-text">陽明山 擎天崗</h3>
+                        <p class="map-coords">25°09′56.7″N · 121°34′15.0″E</p>
                     </div>
                     <div class="map">
-                        <iframe src="https://www.google.com/maps/embed?pb=!1m16!1m12!1m3!1d3611.110217863041!2d121.57084465026853!3d25.16575599823189!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!2m1!1z5pOO5aSp5bSX!5e0!3m2!1szh-TW!2stw!4v1760695329654!5m2!1szh-TW!2stw" width="450" height="300"
+                        <iframe title="陽明山擎天崗活動場地地圖" src="https://www.google.com/maps/embed?pb=!1m16!1m12!1m3!1d3611.110217863041!2d121.57084465026853!3d25.16575599823189!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!2m1!1z5pOO5aSp5bSX!5e0!3m2!1szh-TW!2stw!4v1760695329654!5m2!1szh-TW!2stw" width="450" height="300"
                             style="border:0" allowfullscreen="" loading="lazy"
                             referrerpolicy="no-referrer-when-downgrade"></iframe>
                     </div>
-
                 </div>
             </div>
 
             <div class="notice">
-                <p class="notice-title">活動免責聲明</p>
+                <p class="notice-title">活動免責聲明 · LINER NOTES</p>
                 <div class="notice-content">
-                    敬請所有活動參與者（以下簡稱「參與者」）在報名或參與本次活動前，詳閱並理解本聲明之所有內容。當您報名或實際參與本次活動時，即視為您已同意以下所有條款：
-                    <P>．本次活動為自發性、非營利性質之活動。所有參與者均為自願參加，並應充分理解活動可能存在之各項風險，包括但不限於：人身傷害、財物損失或損壞等。參與者應自行評估其身體狀況與能力，確認適合參加本次活動。
-                    </P>
-                    <P>．參與者應對自身之人身安全、健康狀況及攜帶之財物負完全責任。活動期間，請務必注意自身安全，並遵守活動主辦方（以下簡稱「主辦方」）之指示與規定。主辦方僅提供活動之場地與安排，不負擔任何形式之安全保證責任。
-                    </P>
-                    <P>．若參與者在活動期間，因任何個人行為、突發疾病、意外事故或不可抗力因素，導致任何人身傷亡或財物損失，主辦方與其所有成員概不負擔任何法律與賠償責任。
-                        ．主辦方保留因天氣、天災、不可預測之突發狀況或其他不可抗力因素，隨時變更、延期或終止本次活動之權利。相關變更將盡速通知所有參與者。</P>
-                    <P>．本次活動期間所拍攝之照片及影片，主辦方有權無償使用於後續之活動宣傳用途。若參與者不同意，請於報名時事先告知。</P>
-                    <P>．若參與者有任何潛在之疾病或特殊身體狀況，應於報名或參與前，事先徵詢醫師之專業意見。</P>
-
-                    本次活動所有參與者，皆應對自身行為負責。一旦報名或參與，即代表您已充分理解並接受本聲明之所有內容。
-                    </p>
+                    <p>敬請所有活動參與者（以下簡稱「參與者」）在報名或參與本次活動前，詳閱並理解本聲明之所有內容。當您報名或實際參與本次活動時，即視為您已同意以下所有條款：</p>
+                    <p>．本次活動為自發性、非營利性質之活動。所有參與者均為自願參加，並應充分理解活動可能存在之各項風險，包括但不限於：人身傷害、財物損失或損壞等。參與者應自行評估其身體狀況與能力，確認適合參加本次活動。</p>
+                    <p>．參與者應對自身之人身安全、健康狀況及攜帶之財物負完全責任。活動期間，請務必注意自身安全，並遵守活動主辦方（以下簡稱「主辦方」）之指示與規定。主辦方僅提供活動之場地與安排，不負擔任何形式之安全保證責任。</p>
+                    <p>．若參與者在活動期間，因任何個人行為、突發疾病、意外事故或不可抗力因素，導致任何人身傷亡或財物損失，主辦方與其所有成員概不負擔任何法律與賠償責任。</p>
+                    <p>．主辦方保留因天氣、天災、不可預測之突發狀況或其他不可抗力因素，隨時變更、延期或終止本次活動之權利。相關變更將盡速通知所有參與者。</p>
+                    <p>．本次活動期間所拍攝之照片及影片，主辦方有權無償使用於後續之活動宣傳用途。若參與者不同意，請於報名時事先告知。</p>
+                    <p>．若參與者有任何潛在之疾病或特殊身體狀況，應於報名或參與前，事先徵詢醫師之專業意見。</p>
+                    <p>本次活動所有參與者，皆應對自身行為負責。一旦報名或參與，即代表您已充分理解並接受本聲明之所有內容。</p>
                 </div>
             </div>
-
         </section>
     </main>
 
-    <script>
-        const hambur = document.querySelector(".hambur");
-        const navMenu = document.querySelector(".hederul");
+    <!-- ═══ 黑膠封底風 FOOTER ═══ -->
+    <footer class="site-footer">
+        <div class="footer-inner">
+            <div class="footer-brand">
+                <img src="img/logo-01.png" alt="游離綠洲 Logo">
+                <p>意識憑聲音出走，靈魂在遠方生長。<br>一場融合超現實主義視覺、黑膠聲波儀式與陽明山雲霧的迷幻搖滾音樂祭。</p>
+            </div>
+            <div class="footer-links">
+                <div class="footer-col">
+                    <h4>Sleeve Notes</h4>
+                    <a href="#index">主視覺海報</a>
+                    <a href="#lineUp">迷幻演出陣容</a>
+                    <a href="#timeTable">雙日時刻表</a>
+                </div>
+                <div class="footer-col">
+                    <h4>Live Realm</h4>
+                    <a href="live.html">((👁)) 進入現場數位孿生 →</a>
+                    <a href="#price">撕票購票</a>
+                    <a href="#map">擎天崗座標</a>
+                </div>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <span>© 2026 游離綠洲 DIRFT OASIS · STEREO 33⅓ RPM</span>
+            <span>陽明山擎天崗 · Taipei, Taiwan</span>
+        </div>
+    </footer>
 
-        hambur.addEventListener("click", () => {
-            hambur.classList.toggle("active");
-            navMenu.classList.toggle("active");
-        });
-        
-        // 點擊連結後收起選單
-        document.querySelectorAll(".hederul a").forEach(n => n.addEventListener("click", () => {
-            hambur.classList.remove("active");
-            navMenu.classList.remove("active");
-        }));
-    </script>
+    <!-- ═══ 捲動離開 Hero 後浮現的右下角「黑膠之眼 LIVE 傳送圓章」 ═══ -->
+    <a href="live.html" class="floating-live-orb" id="floatingLiveOrb" aria-label="前往現場數位孿生頁面" title="進入 LIVE 現場數位孿生">
+        <svg viewBox="0 0 80 80" width="66" height="66" aria-hidden="true">
+            <circle cx="40" cy="40" r="37" fill="#0B0F0D" stroke="#C8A97E" stroke-width="1.6" />
+            <circle cx="40" cy="40" r="29" fill="none" stroke="rgba(244,93,28,0.52)" stroke-width="1.1" stroke-dasharray="4 3" class="orb-spin-ring" />
+            <path d="M18 36 Q40 16 62 36 Q40 56 18 36 Z" fill="#EFE9DC" stroke="#C8A97E" stroke-width="1.4" />
+            <circle cx="40" cy="36" r="8" fill="#2B6E58" />
+            <circle cx="40" cy="36" r="3.8" fill="#F45D1C" />
+            <path d="M40 45 Q44 52 40 57 Q36 52 40 45 Z" fill="#6EC6CA" />
+        </svg>
+        <span class="orb-live-tag">LIVE</span>
+    </a>
+
+    <!-- ═══ 票券預約彈窗（獨立運作於 promo-live.js，含單日場次選擇與完整重置） ═══ -->
+    <div class="promo-modal" id="ticketModal" role="dialog" aria-modal="true" aria-labelledby="ticketModalTitle">
+        <div class="promo-modal-backdrop" data-close-ticket></div>
+        <div class="promo-modal-dialog">
+            <div class="promo-modal-head">
+                <div>
+                    <span class="poster-kicker">✦ TICKET RESERVATION</span>
+                    <h2 id="ticketModalTitle">通行票根預約登記</h2>
+                </div>
+                <button type="button" class="promo-modal-close" data-close-ticket aria-label="關閉視窗">×</button>
+            </div>
+            <form id="ticketReserveForm" class="promo-modal-form">
+                <div class="ticket-selected-label" id="ticketTierName">雙日通行票</div>
+
+                <div id="singleDayPicker" class="day-picker-row" style="display:none">
+                    <span class="form-label">選擇入場日期</span>
+                    <div class="day-picker-opts">
+                        <label class="day-radio"><input type="radio" name="ticketDay" value="SIDE A · DAY 01" checked><span>SIDE A · DAY 01</span></label>
+                        <label class="day-radio"><input type="radio" name="ticketDay" value="SIDE B · DAY 02"><span>SIDE B · DAY 02</span></label>
+                    </div>
+                </div>
+
+                <label class="form-field">
+                    <span class="form-label">購買張數（1–10 張）</span>
+                    <input type="number" id="ticketQtyInput" class="promo-input" min="1" max="10" value="1">
+                </label>
+
+                <label class="form-field">
+                    <span class="form-label">聯絡 Email</span>
+                    <input type="email" id="ticketEmailInput" class="promo-input" placeholder="you@example.com" required>
+                </label>
+
+                <div class="ticket-total-row">
+                    <span>預估總金額</span>
+                    <strong id="ticketTotalVal">NT$ 3,500</strong>
+                </div>
+
+                <button type="submit" class="btn-ticket-primary" style="width:100%;justify-content:center">蓋印預約通行證（展示流程）</button>
+                <div id="ticketSuccessMsg" class="ticket-success-box" style="display:none"></div>
+            </form>
+        </div>
+    </div>
+
+    <script defer src="js/twin-data.js"></script>
+    <script defer src="js/twin-store.js"></script>
+    <script defer src="js/promo-live.js"></script>
 </body>
 
 </html>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>POS 收銀終端 — 游離綠洲 DIRFT OASIS</title>
+    <link rel="icon" type="image/x-icon" href="img/logo.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700;900&family=Shrikhand&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="reset.css">
+    <link rel="stylesheet" href="css/pos.css">
+</head>
+
+<body>
+    <header class="pos-topbar">
+        <div class="pos-brand">
+            <img src="img/logo-01.png" alt="游離綠洲 Logo">
+            <div>
+                <div class="pos-brand-title">現場器材航空箱 · POS 收銀終端</div>
+                <div class="pos-sync-status"><i class="sync-dot"></i> TWIN SYNC ONLINE · 即時同步至 LIVE 數位孿生</div>
+            </div>
+        </div>
+
+        <div class="pos-stage-ticker" id="posStageTicker"></div>
+
+        <div class="pos-top-actions">
+            <button type="button" class="pos-pill-btn" id="posAutoSimBtn">○ 自動人流</button>
+            <a href="live.html" class="pos-pill-btn pos-pill-btn--link">← 返回 LIVE 數位孿生</a>
+            <a href="index.html" class="pos-pill-btn">活動主頁</a>
+        </div>
+    </header>
+
+    <main class="pos-workspace">
+        <section class="pos-catalog">
+            <div class="pos-booth-tabs">
+                <button type="button" class="booth-tab is-active" data-booth="official">
+                    <span class="mono">CONSOLE #01 · GREENHOUSE</span>
+                    <strong>游離溫室 · 官方周邊攤</strong>
+                </button>
+                <button type="button" class="booth-tab" data-booth="artist">
+                    <span class="mono">CONSOLE #02 · SONIC ARCADE</span>
+                    <strong>聲波拱廊 · 樂團周邊攤</strong>
+                </button>
+            </div>
+
+            <div class="pos-booth-banner" id="posBoothBanner"></div>
+            <div class="pos-grid" id="posProductGrid"></div>
+        </section>
+
+        <aside class="pos-sidebar">
+            <!-- 鋸齒撕紙復古收據購物車 -->
+            <div class="pos-receipt-card">
+                <div class="cart-head">
+                    <h2>✦ 收據明細 · RECEIPT</h2>
+                    <button type="button" id="clearCartBtn" class="clear-btn">清空</button>
+                </div>
+                <div id="cartClampNotice" class="cart-clamp-notice" style="display:none"></div>
+                <div class="cart-items" id="cartItemsList"></div>
+                <div class="receipt-dash" aria-hidden="true"></div>
+                <div class="cart-summary">
+                    <div class="summary-row">
+                        <span>總件數</span>
+                        <strong class="mono" id="cartQtyTotal">0 件</strong>
+                    </div>
+                    <div class="summary-row summary-row--total">
+                        <span>應收總額</span>
+                        <strong class="mono" id="cartPriceTotal">NT$ 0</strong>
+                    </div>
+                    <button type="button" class="checkout-btn" id="checkoutBtn" disabled>
+                        ✦ 蓋印出單 · 同步至 LIVE 綠洲
+                    </button>
+                    <div class="checkout-feedback" id="checkoutFeedback" aria-live="polite"></div>
+                </div>
+            </div>
+
+            <div class="pos-history-card">
+                <div class="cart-head">
+                    <h3>近期打票紀錄</h3>
+                    <span class="mono" style="font-size:1.1rem;color:#8AB8A8">● REAL-TIME</span>
+                </div>
+                <div class="history-list" id="posHistoryList"></div>
+            </div>
+        </aside>
+    </main>
+
+    <script defer src="js/twin-data.js"></script>
+    <script defer src="js/twin-store.js"></script>
+    <script defer src="js/pos-app.js"></script>
+</body>
+
+</html>

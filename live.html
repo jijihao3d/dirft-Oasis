@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LIVE 現場數位孿生 — 游離綠洲 DIRFT OASIS</title>
+    <link rel="icon" type="image/x-icon" href="img/logo.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500;1,700&family=Fraunces:ital,opsz,wght@0,9..144,700..900;1,9..144,700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700;900&family=Shrikhand&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="reset.css">
+    <link rel="stylesheet" href="css/twin.css">
+</head>
+
+<body data-role="fan">
+    <!-- ═══ 專屬沉浸式現場頂欄 (Live App Header) ═══ -->
+    <header class="live-topbar">
+        <div class="live-topbar-left">
+            <a href="index.html" class="back-home-link" title="返回游離綠洲音樂祭活動主頁">← 返回活動主頁</a>
+            <div class="live-brand-divider" aria-hidden="true"></div>
+            <a href="live.html" class="live-logo-wrap">
+                <img src="img/logo-01.png" alt="DIRFT OASIS" class="live-logo-img">
+                <span class="live-header-badge">
+                    <i class="live-pulse-dot"></i>
+                    <span class="live-badge-word">LIVE</span>
+                    <span class="live-badge-sub">現場數位孿生</span>
+                </span>
+            </a>
+        </div>
+
+        <div class="live-topbar-right">
+            <button type="button" class="brass-btn" id="openWishlistBtn">
+                採購清單 <span class="wishlist-badge" id="wishlistCountBadge">0</span>
+            </button>
+            <div class="role-switch" role="tablist" aria-label="切換樂迷或主辦戰情模式">
+                <button type="button" class="role-btn is-active" id="viewFanBtn" role="tab">樂迷現場</button>
+                <button type="button" class="role-btn" id="viewOrgBtn" role="tab">主辦戰情</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ═══ 主辦／POS 模擬沙盒控制條 (僅 organizer 模式顯示) ═══ -->
+    <div class="sandbox-bar org-only" id="sandboxBar">
+        <div class="sandbox-bar-inner">
+            <span class="sandbox-tag">✦ ORGANIZER &amp; POS SANDBOX · 模擬控制沙盒</span>
+            <div class="sandbox-actions">
+                <button type="button" class="brass-btn" id="autoSimBtn">○ 啟動自動買氣模擬</button>
+                <button type="button" class="brass-btn" id="toggleMiniPosBtn">頁內迷你 POS 抽屜</button>
+                <a href="pos.html" target="_blank" rel="noopener" class="brass-btn brass-btn--hot">開啟獨立 POS 終端 ↗</a>
+                <button type="button" class="brass-btn" id="resetSimBtn">重置初始數據</button>
+            </div>
+        </div>
+    </div>
+
+    <main class="twin-page-main">
+        <section class="twin-shell" aria-label="游離綠洲現場即時數位孿生場域">
+            <!-- 類比唱盤時間軸控制台 (Analog Turntable Scrubber) -->
+            <div class="console-panel">
+                <div class="console-top-row">
+                    <div class="console-left">
+                        <div class="side-tabs" role="group" aria-label="切換活動日期">
+                            <button type="button" class="side-tab is-active" id="dayTab1">SIDE A · DAY 01</button>
+                            <button type="button" class="side-tab" id="dayTab2">SIDE B · DAY 02</button>
+                        </div>
+                        <div class="nixie-readout">
+                            <span class="nixie-time" id="clockTimeVal">18:20</span>
+                            <span class="mood-tag" id="clockMoodTag">赤陶黃昏</span>
+                        </div>
+                    </div>
+
+                    <div class="console-controls">
+                        <button type="button" class="analog-btn analog-btn--play" id="clockPlayBtn">▶ 時間流動</button>
+                        <button type="button" class="analog-btn" id="clockSpeedBtn" title="切換時間流動速度">1×</button>
+                        <button type="button" class="analog-btn analog-btn--preset" data-preset-min="750">12:30 開演前</button>
+                        <button type="button" class="analog-btn analog-btn--preset" data-preset-min="795">13:15 開場</button>
+                        <button type="button" class="analog-btn analog-btn--preset" data-preset-min="1100">18:20 夕暮</button>
+                        <button type="button" class="analog-btn analog-btn--preset" data-preset-min="1275">21:15 星夜</button>
+                    </div>
+                </div>
+
+                <!-- 雙軌可直接拖曳/點擊的時間軸 (手機版可橫向捲動免截斷) -->
+                <div class="scrubber-scroll-shell" id="scrubberScrollShell">
+                    <div class="scrubber-inner" id="scrubberInner">
+                        <div class="scrubber-tracks-wrap" id="scrubberTracksWrap">
+                            <div class="scrubber-row">
+                                <span class="scrubber-stage-label scrubber-stage-label--growth">滋長</span>
+                                <div class="scrubber-track-lane" id="trackGrowth" aria-label="滋長舞台場次時間軸"></div>
+                            </div>
+                            <div class="scrubber-row">
+                                <span class="scrubber-stage-label scrubber-stage-label--voyage">遠行</span>
+                                <div class="scrubber-track-lane" id="trackVoyage" aria-label="遠行舞台場次時間軸"></div>
+                            </div>
+                            <div class="scrubber-playhead" id="scrubberPlayhead" style="left:58%"></div>
+                        </div>
+                        <div class="scrubber-slider-row">
+                            <span class="scrubber-spacer"></span>
+                            <input type="range" id="clockSlider" class="clock-slider" min="750" max="1350" step="1" value="1100" aria-label="虛擬活動時間軸拉桿">
+                        </div>
+                        <div class="scrubber-ticks">
+                            <span class="scrubber-spacer"></span>
+                            <div class="ticks-row">
+                                <span>12:30</span>
+                                <span>14:30</span>
+                                <span>16:30</span>
+                                <span>18:30</span>
+                                <span>20:30</span>
+                                <span>22:30</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="scrubber-hover-tip" id="scrubberHoverTip">可直接點擊或拖曳雙軌時間軸切換虛擬現場時間</div>
+            </div>
+
+            <!-- 劇場級 3D 超現實迷幻綠洲視窗 -->
+            <div class="oasis-viewport-frame" id="oasisViewport">
+                <canvas id="oasisCanvas" class="oasis-canvas" aria-label="游離綠洲超現實 3D 數位孿生場景"></canvas>
+                <div id="oasisPinsLayer" class="oasis-pins-layer"></div>
+
+                <div class="oasis-hud-top">
+                    <div class="camera-bar" role="group" aria-label="鏡頭視角快捷鍵">
+                        <button type="button" class="cam-btn is-active" data-cam="overview">全場鳥瞰</button>
+                        <button type="button" class="cam-btn" data-cam="growth">滋長舞台</button>
+                        <button type="button" class="cam-btn" data-cam="voyage">遠行舞台</button>
+                        <button type="button" class="cam-btn" data-cam="official">游離溫室</button>
+                        <button type="button" class="cam-btn" data-cam="artist">聲波拱廊</button>
+                    </div>
+                    <div class="oasis-hint-pill">拖曳環繞視角 · Ctrl+滾輪縮放 · 點擊標牌聚焦預覽</div>
+                </div>
+
+                <!-- 右上角即時成交通知 (絕不遮擋底部標牌) -->
+                <div class="oasis-toast-stack" id="oasisToastStack" aria-live="polite"></div>
+
+                <!-- 兩段式標牌點擊聚焦預覽卡 -->
+                <div class="node-preview-card" id="nodePreviewCard" aria-live="polite"></div>
+
+                <!-- 右下角顯性縮放與重置控制鈕 -->
+                <div class="canvas-zoom-tools" role="group" aria-label="鏡頭縮放控制">
+                    <button type="button" class="zoom-tool-btn" id="zoomInBtn" title="放大鏡頭">+</button>
+                    <button type="button" class="zoom-tool-btn" id="zoomOutBtn" title="縮小鏡頭">−</button>
+                    <button type="button" class="zoom-tool-btn" id="zoomResetBtn" title="重設全場鳥瞰">⟲</button>
+                </div>
+            </div>
+
+            <!-- 雙舞台即時播報 + 雙攤位即時狀態入口 (4 卡類比混音台) -->
+            <div class="twin-grid-4" id="twinCardsGrid"></div>
+
+            <!-- 主辦戰情儀表板 (僅 organizer 模式展開) -->
+            <div class="organizer-panel org-only" id="organizerPanel" aria-label="主辦戰情儀表板">
+                <div class="org-header">
+                    <div>
+                        <div class="twin-kicker">✦ ORGANIZER WAR ROOM · 雙向即時控制中心</div>
+                        <h2 class="org-title">現場營運與庫存戰情台</h2>
+                    </div>
+                </div>
+
+                <div class="org-kpi-grid">
+                    <div class="org-kpi-card">
+                        <div class="org-kpi-label">全場即時總營收</div>
+                        <div class="org-kpi-val" id="orgTotalRev">NT$ 0</div>
+                        <div class="org-kpi-sub" id="orgRevSub">官方 / 樂團占比</div>
+                    </div>
+                    <div class="org-kpi-card">
+                        <div class="org-kpi-label">累計售出件數</div>
+                        <div class="org-kpi-val" id="orgTotalUnits">0 件</div>
+                        <div class="org-kpi-sub" id="orgUnitsSub">即時扣減同步</div>
+                    </div>
+                    <div class="org-kpi-card">
+                        <div class="org-kpi-label">雙攤預估排隊總人數</div>
+                        <div class="org-kpi-val" id="orgTotalQueue">0 人</div>
+                        <div class="org-kpi-sub" id="orgQueueSub">含 POS 熱度加成</div>
+                    </div>
+                    <div class="org-kpi-card">
+                        <div class="org-kpi-label">少量 / 完售警示品項</div>
+                        <div class="org-kpi-val" id="orgAlerts" style="color:#F5BA72">0 項</div>
+                        <div class="org-kpi-sub" id="orgAlertsSub">建議儘速派員補貨</div>
+                    </div>
+                </div>
+
+                <div class="org-split-grid">
+                    <div class="org-box">
+                        <div class="org-box-title">
+                            <span>攤位狀態反向控制 &amp; 低庫存緊急補貨</span>
+                            <span class="mono-num" style="font-size:1.1rem;color:#A6B2AA">SYNC → POS</span>
+                        </div>
+                        <div class="org-booth-controls">
+                            <div class="org-booth-ctrl">
+                                <label for="boothStatusOfficial" style="font-size:1.25rem;color:#C8A97E">游離溫室 · POS #01</label>
+                                <select id="boothStatusOfficial" class="org-select">
+                                    <option value="open">營業中（正常收銀）</option>
+                                    <option value="restocking">補貨管制中（減緩人流）</option>
+                                    <option value="closed">暫停營業（POS 鎖定）</option>
+                                </select>
+                            </div>
+                            <div class="org-booth-ctrl">
+                                <label for="boothStatusArtist" style="font-size:1.25rem;color:#FF8C5B">聲波拱廊 · POS #02</label>
+                                <select id="boothStatusArtist" class="org-select">
+                                    <option value="open">營業中（正常收銀）</option>
+                                    <option value="restocking">補貨管制中（減緩人流）</option>
+                                    <option value="closed">暫停營業（POS 鎖定）</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="org-restock-list" id="orgRestockList"></div>
+                    </div>
+
+                    <div class="org-box">
+                        <div class="org-box-title">
+                            <span>即時 POS 交易流水紀錄</span>
+                            <span class="mono-num" style="font-size:1.1rem;color:#9DE0C1">● LIVE FEED</span>
+                        </div>
+                        <div class="tx-feed" id="orgTxFeed"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ═══ 統一雙攤周邊互動視窗 (內建跨攤切換籤 + 搜尋 + Sticky 採購底欄 + 局部零閃爍更新) ═══ -->
+    <div class="twin-modal" id="boothModal" role="dialog" aria-modal="true" aria-labelledby="boothModalTitle">
+        <div class="twin-modal-backdrop" data-close-modal></div>
+        <div class="twin-modal-dialog" id="boothModalDialog">
+            <div class="modal-header">
+                <div class="modal-header-main">
+                    <div class="modal-booth-switch" role="tablist" aria-label="切換周邊攤位">
+                        <button type="button" class="booth-switch-btn is-active" data-switch-booth="official">游離溫室 · 官方 (6)</button>
+                        <button type="button" class="booth-switch-btn" data-switch-booth="artist">聲波拱廊 · 樂團 (17)</button>
+                    </div>
+                    <h2 class="modal-title" id="boothModalTitle">游離溫室 · 官方周邊攤</h2>
+                    <div class="modal-sub" id="boothModalSub"></div>
+                </div>
+                <button type="button" class="modal-close" data-close-modal aria-label="關閉視窗">×</button>
+            </div>
+
+            <div class="modal-status-alert" id="boothStatusAlert" style="display:none"></div>
+            <div class="modal-banner" id="artistLiveBanner" style="display:none"></div>
+
+            <div class="modal-toolbar" id="artistToolbar" style="display:none">
+                <div class="modal-filters" id="artistFilterBar">
+                    <button type="button" class="filter-pill is-active" data-filter="all">全部樂團 (17)</button>
+                    <button type="button" class="filter-pill" data-filter="live">● 正在演出與即將登場</button>
+                    <button type="button" class="filter-pill" data-filter="day1">SIDE A · D1</button>
+                    <button type="button" class="filter-pill" data-filter="day2">SIDE B · D2</button>
+                    <button type="button" class="filter-pill" data-filter="instock">僅看有貨</button>
+                </div>
+                <input type="search" id="artistSearchInput" class="modal-search" placeholder="搜尋樂團或商品名稱…">
+            </div>
+
+            <div class="modal-body">
+                <div class="merch-grid" id="boothMerchGrid"></div>
+            </div>
+
+            <!-- Sticky 採購清單底欄：無須關窗即可查看/結算試算 -->
+            <div class="modal-sticky-bag">
+                <div class="sticky-bag-info">
+                    <span>現場採購清單</span>
+                    <strong class="mono-num" id="stickyBagSummary">0 件 · NT$ 0</strong>
+                </div>
+                <button type="button" class="brass-btn brass-btn--hot" id="stickyOpenBagBtn">查看採購清單 →</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ 採購清單試算彈窗 ═══ -->
+    <div class="twin-modal" id="wishlistModal" role="dialog" aria-modal="true" aria-labelledby="wishlistModalTitle">
+        <div class="twin-modal-backdrop" data-close-modal></div>
+        <div class="twin-modal-dialog twin-modal-dialog--narrow">
+            <div class="modal-header">
+                <div>
+                    <div class="twin-kicker">✦ MY OASIS BAG</div>
+                    <h2 class="modal-title" id="wishlistModalTitle">現場採購清單試算</h2>
+                </div>
+                <button type="button" class="modal-close" data-close-modal aria-label="關閉視窗">×</button>
+            </div>
+            <div class="modal-body" id="wishlistBody"></div>
+        </div>
+    </div>
+
+    <!-- ═══ 樂迷模式：採購清單懸浮膠囊 (清單 > 0 件時出現) ═══ -->
+    <button type="button" class="fan-bag-fab" id="fanBagFab" aria-label="查看現場採購清單">
+        採購清單 <strong class="mono-num" id="fanBagFabText">0 件</strong>
+    </button>
+
+    <!-- ═══ 主辦戰情模式專屬：頁內迷你 POS 收銀抽屜 ═══ -->
+    <button type="button" class="quick-pos-fab org-only" id="quickPosFab" aria-label="開啟頁內迷你 POS 收銀機">
+        <span>POS</span>
+        <span>現場快結</span>
+    </button>
+    <aside class="quick-pos-drawer org-only" id="quickPosDrawer" aria-label="頁內迷你 POS 收銀終端">
+        <div class="qpos-head">
+            <div>
+                <div class="mono-num" style="font-size:1.05rem;color:#FF8C5B">● LIVE SYNC</div>
+                <strong style="font-size:1.45rem;color:#F4F0E6">迷你 POS 模擬收銀</strong>
+            </div>
+            <div style="display:flex;gap:0.6rem;align-items:center">
+                <a href="pos.html" target="_blank" rel="noopener" class="brass-btn" style="padding:0.4rem 0.9rem;font-size:1.1rem">獨立頁 ↗</a>
+                <button type="button" id="qposCloseBtn" class="modal-close" style="width:30px;height:30px;font-size:1.8rem">×</button>
+            </div>
+        </div>
+        <div class="qpos-tabs">
+            <button type="button" class="qpos-tab is-active" data-qpos-booth="official">游離溫室</button>
+            <button type="button" class="qpos-tab" data-qpos-booth="artist">聲波拱廊</button>
+        </div>
+        <div class="qpos-list" id="qposList"></div>
+    </aside>
+
+    <script defer src="js/twin-data.js"></script>
+    <script defer src="js/twin-store.js"></script>
+    <script defer src="js/oasis-scene.js"></script>
+    <script defer src="js/twin-ui.js"></script>
+</body>
+
+</html>
