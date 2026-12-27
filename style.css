@@ -28,6 +28,7 @@ html {
     font-size: 62.5%;
     scroll-behavior: smooth;
     scroll-padding-top: 68px;
+    overflow-x: clip;
 }
 
 body {
@@ -36,7 +37,8 @@ body {
     color: var(--text-ivory);
     margin: 0;
     padding: 0;
-    overflow-x: hidden;
+    overflow-x: clip;
+    width: 100%;
 }
 
 /* 全站類比底片顆粒遮罩 (Analog Film Grain) */
@@ -69,13 +71,9 @@ section {
     width: 100%;
 }
 
-/* ── 導覽列與常駐 LIVE 符號傳送門 ── */
+/* ── 導覽列與常駐 LIVE 符號傳送門 (將 backdrop-filter 置於 ::before，避免形成 fixed 子選單陷阱) ── */
 .heder {
     height: 68px;
-    background-color: rgba(7, 11, 9, 0.88);
-    backdrop-filter: blur(14px);
-    border-bottom: 1px solid rgba(200, 169, 126, 0.28);
-    box-shadow: 0 1px 0 rgba(244, 93, 28, 0.14);
     padding: 0 3.2rem;
     top: 0;
     left: 0;
@@ -89,16 +87,31 @@ section {
     z-index: 1000;
 }
 
+.heder::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-color: rgba(7, 11, 9, 0.88);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(200, 169, 126, 0.28);
+    box-shadow: 0 1px 0 rgba(244, 93, 28, 0.14);
+    z-index: -1;
+    pointer-events: none;
+}
+
 .hederul {
     display: flex;
     align-items: center;
     gap: 3.8rem;
     list-style: none;
+    margin: 0;
+    padding: 0;
 }
 
 .hederul a {
-    font-family: var(--font-mono);
-    font-size: 1.25rem;
+    font-family: 'Fraunces', 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.32rem;
+    font-weight: 700;
     letter-spacing: 0.14em;
     color: var(--text-parchment);
     text-decoration: none;
@@ -207,12 +220,19 @@ section {
     box-sizing: border-box;
 }
 
+.hero-content {
+    min-width: 0;
+    max-width: 100%;
+}
+
 .hero-obi-strip {
     display: inline-flex;
     align-items: center;
     gap: 1rem;
     padding: 0.65rem 1.6rem;
     margin-bottom: 2rem;
+    max-width: 100%;
+    box-sizing: border-box;
     background: rgba(7, 11, 9, 0.72);
     border-top: 1px solid var(--accent-brass);
     border-bottom: 1px solid var(--accent-brass);
@@ -323,19 +343,21 @@ section {
     transform: translateY(-2px);
 }
 
-/* 大型旋轉黑膠流淚之眼 LIVE 符號傳送門 */
+/* 大型旋轉黑膠流淚之眼 LIVE 符號傳送門（桌機版下沉至右下前景暗角，完整讓出上方希臘女神雕像與赤陶黑膠圓心） */
 .hero-live-wrap {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1.2rem;
+    gap: 1rem;
     flex-shrink: 0;
+    margin-bottom: -2.4rem;
+    margin-right: 0;
 }
 
 .hero-live-medallion {
     position: relative;
-    width: 196px;
-    height: 196px;
+    width: 168px;
+    height: 168px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -402,13 +424,14 @@ section {
     align-items: center;
     gap: 0.8rem;
     padding: 0.55rem 1.4rem;
-    background: rgba(7, 11, 9, 0.84);
+    background: rgba(7, 11, 9, 0.86);
     border: 1px solid rgba(200, 169, 126, 0.45);
     backdrop-filter: blur(8px);
     font-family: var(--font-mono);
     font-size: 1.15rem;
     color: var(--text-parchment);
-    max-width: 320px;
+    max-width: 400px;
+    white-space: nowrap;
     text-align: center;
 }
 
@@ -452,9 +475,10 @@ section {
 
 .poster-kicker {
     display: inline-block;
-    font-family: var(--font-mono);
-    font-size: 1.2rem;
-    letter-spacing: 0.2em;
+    font-family: 'Fraunces', 'Noto Serif TC', Georgia, serif;
+    font-size: 1.26rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
     color: var(--accent-brass);
     text-transform: uppercase;
     margin-bottom: 1.2rem;
@@ -622,21 +646,23 @@ section {
 
 .tablepic {
     width: 500px;
-    padding: 3.6rem 1.4rem 7rem;
-    filter: drop-shadow(0 24px 54px rgba(0, 0, 0, 0.6));
+    margin: 3.6rem 1.4rem 7rem;
+    padding: 0;
+    clip-path: inset(4px);
+    filter: sepia(0.24) contrast(1.04) brightness(0.92);
+    box-shadow: 0 24px 54px rgba(0, 0, 0, 0.65);
 }
 
 .tablesolo {
     margin: 1rem 3rem;
 }
 
-/* ── TICKETS：70 年代齒孔撕票存根 × 復古油畫地圖 ── */
-#price {
-    background-image: url("img/page-desktop-opt.jpg");
-    background-repeat: no-repeat;
-    background-position: center center;
-    background-size: cover;
-    padding: 7rem 2.4rem;
+/* ── TICKETS：70 年代齒孔撕票存根 × 復古油畫地圖（滿版無縫銜接背景） ── */
+.price-section {
+    width: 100%;
+    padding: 5.5rem 2.4rem 7.5rem;
+    box-sizing: border-box;
+    background: linear-gradient(180deg, rgba(7, 11, 9, 0.15) 0%, rgba(7, 11, 9, 0.72) 100%);
 }
 
 .priceContainer {
@@ -1143,11 +1169,23 @@ img {
 
 @media (max-width: 768px) {
     .heder {
-        padding: 0 1.4rem;
+        padding: 0 1.2rem;
+        gap: 0.8rem;
+    }
+    .logopng {
+        height: 28px;
+    }
+    .nav-logo-link {
+        flex-shrink: 1;
+        min-width: 0;
+    }
+    .nav-right-group {
+        gap: 0.8rem;
     }
     .hambur {
         display: block;
         z-index: 1001;
+        padding: 0.4rem;
     }
     .hambur.active .bar:nth-child(2) { opacity: 0; }
     .hambur.active .bar:nth-child(1) { transform: translateY(7.5px) rotate(45deg); }
@@ -1155,53 +1193,105 @@ img {
 
     .hederul {
         position: fixed;
-        left: -100%;
-        top: 0;
+        inset: 0;
         width: 100%;
         height: 100vh;
+        height: 100dvh;
+        margin: 0;
+        padding: 2rem;
+        box-sizing: border-box;
         flex-direction: column;
         justify-content: center;
-        gap: 3.6rem;
+        align-items: center;
+        gap: 3.4rem;
         background: rgba(7, 11, 9, 0.97);
-        transition: left 0.3s ease;
-        padding: 0;
+        transform: translateX(-100%);
+        visibility: hidden;
+        transition: transform 0.28s ease, visibility 0.28s ease;
+        z-index: 1000;
     }
     .hederul.active {
-        left: 0;
+        transform: translateX(0);
+        visibility: visible;
+    }
+    #index {
+        background-image: url("img/page-Fullpic.jpg");
+        background-position: center 36%;
     }
     .live-nav-portal {
-        padding: 0.35rem 1rem 0.35rem 0.45rem;
-        gap: 0.55rem;
+        padding: 0.32rem 0.95rem 0.32rem 0.42rem;
+        gap: 0.5rem;
     }
     .live-wordmark {
-        font-size: 1.25rem;
+        font-size: 1.22rem;
     }
     .hero-grid {
         flex-direction: column;
+        align-items: center;
         text-align: center;
-        padding: 11rem 2rem 9rem;
+        padding: 10rem 1.8rem 8rem;
+        gap: 2.8rem;
+    }
+    .hero-content {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
     }
     .hero-obi-strip {
         justify-content: center;
-        font-size: 1.02rem;
+        font-size: 0.98rem;
+        padding: 0.55rem 1.1rem;
+        gap: 0.5rem 0.7rem;
     }
     .headLogo-zh {
-        font-size: 6rem;
+        font-size: clamp(4.6rem, 15vw, 6rem);
     }
     .headLogo-en {
-        font-size: 1.55rem;
+        font-size: clamp(1.18rem, 3.6vw, 1.55rem);
+        letter-spacing: 0.04em;
     }
     .headContent {
         justify-content: center;
-        font-size: 2rem;
-        gap: 1.2rem;
+        font-size: clamp(1.65rem, 4.9vw, 2rem);
+        gap: 0.6rem 1.2rem;
+        margin: 1.6rem 0 2.4rem;
     }
     .hero-actions {
         justify-content: center;
+        width: 100%;
+        gap: 1rem;
+    }
+    .btn-ticket-primary,
+    .btn-poster-ghost {
+        padding: 1.05rem 1.8rem;
+        font-size: 1.4rem;
+        white-space: nowrap;
+    }
+    .hero-live-wrap {
+        width: 100%;
+        max-width: 100%;
+        margin-bottom: 0;
+        margin-right: 0;
     }
     .hero-live-medallion {
-        width: 164px;
-        height: 164px;
+        width: 158px;
+        height: 158px;
+    }
+    .hero-live-caption {
+        max-width: min(340px, 100%);
+        white-space: normal;
+        flex-wrap: wrap;
+        justify-content: center;
+        font-size: 1.08rem;
+        padding: 0.5rem 1.1rem;
+        box-sizing: border-box;
+    }
+    .timetable-sync-plaque {
+        margin-left: 1.2rem;
+        margin-right: 1.2rem;
+        padding: 1.2rem 1.6rem;
+        font-size: 1.12rem;
     }
     .poster-title {
         font-size: 3.2rem;
@@ -1218,7 +1308,27 @@ img {
     }
     .tablepic {
         width: 100%;
-        padding: 2rem 0;
+        margin: 1.6rem 0;
+    }
+    .price-section {
+        padding: 3.6rem 1.4rem 5.2rem;
+    }
+    .promo-modal {
+        padding: 1.2rem;
+    }
+    .promo-modal-dialog {
+        padding: 1.8rem;
+    }
+    .day-picker-opts {
+        grid-template-columns: 1fr;
+    }
+    .promo-modal-form .btn-ticket-primary {
+        white-space: normal;
+        text-align: center;
+        justify-content: center;
+    }
+    .site-footer {
+        padding-bottom: 8.8rem;
     }
     .ticket-stub {
         flex-direction: column;
@@ -1245,5 +1355,24 @@ img {
     .floating-live-orb {
         right: 1.4rem;
         bottom: 1.4rem;
+    }
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+    outline: 2px solid #F4A97E;
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+    .runFrame {
+        overflow-x: auto;
     }
 }

@@ -1,25 +1,31 @@
 /* ==========================================================================
    游離綠洲 DIRFT OASIS — live.html 現場數位孿生互動控制器 (js/twin-ui.js)
-   升級亮點：
-   - STORE.initTimers('live') 取得最高優先權單一 Leader 計時器
-   - body[data-role="fan" | "organizer"] 嚴格隔離樂迷與主辦／POS 控制項
-   - 時間軸一體化點擊/拖曳 + Hover 預覽 + 自動暫停
-   - 兩段式 3D 標牌聚焦預覽卡 (不瞬間彈黑幕遮蔽運鏡)
-   - 周邊 Modal 局部 DOM 更新 (零閃爍) + 跨攤切換 + 關鍵字搜尋 + Sticky 採購底欄
+   紅隊審查強化版：
+   - ?stage= 白名單校驗 + selectCameraPreset() 統一同步鏡頭、按鈕與預覽卡
+   - 雙軌時間軸解耦手機橫向滑動與單擊跳轉，補齊 pointercancel，純百分比 CSS Playhead
+   - 周邊 Modal 局部刷新即時同步「演出中 / 即將登場 X 分」徽章、完售清單移除鈕與暫停營業鎖定
+   - 支援「周邊目錄 -> 採購清單 -> 返回繼續挑選」雙向動線、焦點歸還與 Escape 關閉抽屜
+   - 舞台預覽卡與舞台看板直通「入手該團周邊 →」一鍵開攤篩選
    ========================================================================== */
 (function (global) {
     'use strict';
 
     const DATA = global.DriftOasisData;
     const STORE = global.DriftOasisStore;
+    const VALID_CAMS = ['overview', 'growth', 'voyage', 'official', 'artist'];
 
     let scene = null;
     let activeModalBooth = 'official';
     let artistFilter = 'all';
     let artistSearch = '';
     let lastRenderedModalKey = '';
+    let lastCardsHtml = '';
+    let lastPreviewHtml = '';
+    let lastQposHtml = '';
     let qposBooth = 'official';
     let previewNodeId = null;
+    let returnToBoothFromWish = false;
+    let lastModalTrigger = null;
 
     function $(id) {
         return document.getElementById(id);
@@ -33,15 +39,37 @@
             .replace(/"/g, '&quot;');
     }
 
+    function selectCameraPreset(camId, shouldFly) {
+        const safeCam = VALID_CAMS.indexOf(camId) !== -1 ? camId : 'overview';
+        document.querySelectorAll('.cam-btn').forEach((b) => {
+            const act = b.dataset.cam === safeCam;
+            b.classList.toggle('is-active', act);
+            b.setAttribute('aria-pressed', String(act));
+        });
+        previewNodeId = safeCam === 'overview' ? null : safeCam;
+        if (shouldFly !== false && scene) {
+            scene.flyTo(safeCam);
+        }
+        renderNodePreview();
+    }
+
     /* ── 1. 類比唱盤時間軸與五態廣播 ── */
     function renderClockPanel() {
         const st = STORE.getState();
         const { day, minutes, playing, speed } = st.clock;
 
-        $('dayTab1').classList.toggle('is-active', day === 1);
-        $('dayTab2').classList.toggle('is-active', day === 2);
+        const d1 = $('dayTab1');
+        const d2 = $('dayTab2');
+        d1.classList.toggle('is-active', day === 1);
+        d2.classList.toggle('is-active', day === 2);
+        d1.setAttribute('aria-pressed', String(day === 1));
+        d2.setAttribute('aria-pressed', String(day === 2));
+
         $('clockTimeVal').textContent = STORE.formatTime(minutes);
-        $('clockMoodTag').textContent = STORE.getMoodLabel(minutes);
+        const moodEl = $('clockMoodTag');
+        moodEl.textContent = STORE.getMoodLabel(minutes);
+        moodEl.classList.toggle('mood-tag--dusk', minutes >= 17 * 60 && minutes < 19 * 60 + 30);
+        moodEl.classList.toggle('mood-tag--night', minutes >= 19 * 60 + 30);
 
         const slider = $('clockSlider');
         if (slider && Number(slider.value) !== Math.round(minutes)) {
@@ -50,27 +78,19 @@
 
         const playBtn = $('clockPlayBtn');
         playBtn.classList.toggle('is-playing', playing);
+        playBtn.setAttribute('aria-pressed', String(playing));
         playBtn.textContent = playing ? '⏸ 暫停流動' : '▶ 時間流動';
         $('clockSpeedBtn').textContent = speed + '×';
 
         const minB = DATA.CLOCK_BOUNDS.min;
         const maxB = DATA.CLOCK_BOUNDS.max;
         const span = maxB - minB;
-        const pct = Math.max(0, Math.min(100, ((minutes - minB) / span) * 100));
+        const ratio = Math.max(0, Math.min(1, (minutes - minB) / span));
 
-        // Playhead 對齊左側 56px + 8px gap 之後的實際軌道寬度
-        const wrap = $('scrubberTracksWrap');
+        // 純 CSS 百分比定位（左側 56px 舞台名 + 8px gap = 64px），零強制重排且視窗縮放永遠精準對齊
         const head = $('scrubberPlayhead');
-        if (wrap && head) {
-            const lane = $('trackGrowth');
-            if (lane) {
-                const wrapRect = wrap.getBoundingClientRect();
-                const laneRect = lane.getBoundingClientRect();
-                if (laneRect.width > 0) {
-                    const leftPx = (laneRect.left - wrapRect.left) + (pct / 100) * laneRect.width;
-                    head.style.left = leftPx.toFixed(1) + 'px';
-                }
-            }
+        if (head) {
+            head.style.left = 'calc(64px + (100% - 64px) * ' + ratio.toFixed(5) + ')';
         }
 
         const renderTrack = (stageId, targetId) => {
@@ -85,6 +105,7 @@
                         const width = ((s.end - s.start) / span) * 100;
                         return (
                             '<button type="button" class="scrubber-slot scrubber-slot--' + stageId + '" ' +
+                            'title="' + STORE.formatTime(s.start) + '–' + STORE.formatTime(s.end) + ' ' + escapeHtml(s.band) + '" ' +
                             'style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%;" ' +
                             'data-set-id="' + s.id + '" data-start="' + s.start + '" data-end="' + s.end + '" ' +
                             'data-jump-min="' + (s.start + 15) + '" data-band="' + escapeHtml(s.band) + '" ' +
@@ -96,7 +117,6 @@
                     .join('');
                 track.dataset.renderedKey = key;
             }
-            // 僅更新 .is-now 高亮，避免 900ms 全重建吞沒點擊事件
             track.querySelectorAll('.scrubber-slot').forEach((btn) => {
                 const stMin = Number(btn.dataset.start);
                 const endMin = Number(btn.dataset.end);
@@ -108,46 +128,47 @@
         renderTrack('voyage', 'trackVoyage');
     }
 
-    /* ── 2. 兩段式 3D 標牌聚焦預覽卡 ── */
+    /* ── 2. 兩段式地標聚焦預覽卡 (使用頂層事件委派避免 900ms 吞點擊) ── */
     function renderNodePreview() {
         const card = $('nodePreviewCard');
         if (!card) return;
-        if (!previewNodeId) {
+        if (!previewNodeId || (!DATA.STAGES[previewNodeId] && !DATA.BOOTHS[previewNodeId])) {
             card.classList.remove('is-open');
+            lastPreviewHtml = '';
             return;
         }
         const st = STORE.getState();
         const info = STORE.getStageStatus(st.clock.day, st.clock.minutes);
         let html = '';
 
-        if (previewNodeId === 'growth' || previewNodeId === 'voyage') {
+        if (DATA.STAGES[previewNodeId]) {
             const sd = info[previewNodeId];
+            const targetBand = sd.currentSet ? sd.currentSet.band : (sd.nextSet ? sd.nextSet.band : '');
             html =
-                '<div>' +
-                '<div class="mono-num" style="font-size:1.05rem;color:' + sd.stage.color + '">' + escapeHtml(sd.stage.name) + ' · ' + escapeHtml(sd.phaseLabel) + '</div>' +
-                '<strong style="font-size:1.7rem">' + escapeHtml(sd.currentSet ? sd.currentSet.band : (sd.nextSet ? '下一場：' + sd.nextSet.band + ' (' + STORE.formatTime(sd.nextSet.start) + ')' : '今日演出已落幕')) + '</strong>' +
+                '<div style="min-width:0;flex:1">' +
+                '<div class="mono-num" style="font-size:1.1rem;color:' + sd.stage.color + '">' + escapeHtml(sd.stage.name) + ' · ' + escapeHtml(sd.phaseLabel) + '</div>' +
+                '<strong style="font-size:1.65rem;display:block">' + escapeHtml(sd.currentSet ? sd.currentSet.band : (sd.nextSet ? '下一場：' + sd.nextSet.band + ' (' + STORE.formatTime(sd.nextSet.start) + ')' : '今日演出已落幕')) + '</strong>' +
                 '</div>' +
-                '<button type="button" class="brass-btn" id="closePreviewBtn">關閉</button>';
+                (targetBand ? '<button type="button" class="brass-btn brass-btn--hot" data-open-band-merch="' + escapeHtml(targetBand) + '">入手該團周邊 →</button>' : '') +
+                '<button type="button" class="brass-btn" data-dismiss-preview aria-label="關閉預覽卡">×</button>';
         } else {
             const bMeta = DATA.BOOTHS[previewNodeId];
             const q = STORE.getBoothQueue(previewNodeId);
             const sum = STORE.getBoothSummary(previewNodeId);
             html =
-                '<div>' +
-                '<div class="mono-num" style="font-size:1.05rem;color:' + bMeta.accent + '">' + escapeHtml(bMeta.fullName) + '</div>' +
-                '<strong class="mono-num" style="font-size:1.4rem">' + (q.status === 'closed' ? '暫停營業中' : '排隊 ' + q.peopleCount + ' 人（約 ' + q.waitMinutes + ' 分）') + ' · 充足 ' + sum.plenty + ' / 少量 ' + sum.low + ' / 完售 ' + sum.soldout + '</strong>' +
+                '<div style="min-width:0;flex:1">' +
+                '<div class="mono-num" style="font-size:1.1rem;color:' + bMeta.accent + '">' + escapeHtml(bMeta.fullName) + '</div>' +
+                '<strong class="mono-num" style="font-size:1.38rem;display:block">' + (q.status === 'closed' ? '暫停營業中' : '排隊 ' + q.peopleCount + ' 人（約 ' + q.waitMinutes + ' 分）') + ' · 充足 ' + sum.plenty + ' / 少量 ' + sum.low + ' / 完售 ' + sum.soldout + '</strong>' +
                 '</div>' +
-                '<button type="button" class="brass-btn brass-btn--hot" id="previewOpenBoothBtn">瀏覽周邊目錄 →</button>' +
-                '<button type="button" class="brass-btn" id="closePreviewBtn">×</button>';
+                '<button type="button" class="brass-btn brass-btn--hot" data-open-booth="' + previewNodeId + '">瀏覽周邊目錄 →</button>' +
+                '<button type="button" class="brass-btn" data-dismiss-preview aria-label="關閉預覽卡">×</button>';
         }
 
-        card.innerHTML = html;
+        if (lastPreviewHtml !== html) {
+            card.innerHTML = html;
+            lastPreviewHtml = html;
+        }
         card.classList.add('is-open');
-
-        const openBtn = $('previewOpenBoothBtn');
-        if (openBtn) openBtn.addEventListener('click', () => openBoothModal(previewNodeId));
-        const closeBtn = $('closePreviewBtn');
-        if (closeBtn) closeBtn.addEventListener('click', () => { previewNodeId = null; card.classList.remove('is-open'); });
     }
 
     /* ── 3. 四卡類比混音台看板 ── */
@@ -167,18 +188,24 @@
             const pillCls = sd.phase === 'live'
                 ? (cls === 'growth' ? 'status-pill--growth-live' : 'status-pill--live')
                 : (sd.phase === 'changeover' ? 'status-pill--low' : '');
-            const badgeHtml = '<span class="status-pill ' + pillCls + '" style="' + (pillCls ? '' : 'background:rgba(255,255,255,0.05);color:#A6B2AA') + '">' +
+            const badgeHtml = '<span class="status-pill ' + pillCls + '" style="' + (pillCls ? '' : 'background:rgba(255,255,255,0.06);color:#B0BDB4') + '">' +
                 (sd.phase === 'live' ? '<span class="pulse-dot"></span>' : '') + escapeHtml(sd.phaseLabel) + '</span>';
 
+            const waitMins = nxt ? Math.max(1, Math.round(nxt.start - st.clock.minutes)) : 0;
+            const waveBars = '<i></i>'.repeat(12);
             const bodyHtml = cur
                 ? '<div class="stage-card-body">' +
-                  '<img src="' + cur.image + '" alt="' + escapeHtml(cur.band) + '" class="stage-thumb">' +
-                  '<div><div class="stage-band-name">' + escapeHtml(cur.band) + '</div>' +
+                  '<div class="stage-thumb-frame"><img src="' + cur.image + '" alt="' + escapeHtml(cur.band) + '" class="stage-thumb"></div>' +
+                  '<div style="min-width:0"><div class="stage-band-name">' + escapeHtml(cur.band) + '</div>' +
                   '<div class="stage-meta">' + STORE.formatTime(cur.start) + '–' + STORE.formatTime(cur.end) + ' · ' + escapeHtml(cur.genre) + '</div></div>' +
                   '</div>' +
-                  '<div class="vu-track"><div class="vu-fill vu-fill--' + cls + '" style="width:' + sd.progressPct.toFixed(1) + '%"></div></div>'
-                : '<div class="stage-card-body"><div><div class="stage-band-name" style="font-size:1.8rem;color:#A6B2AA">' + escapeHtml(sd.phaseLabel) + '</div>' +
-                  '<div class="stage-meta">' + escapeHtml(sd.stage.motif) + '</div></div></div>';
+                  '<div class="vu-track"><div class="vu-fill vu-fill--' + cls + '" style="width:' + sd.progressPct.toFixed(1) + '%"></div></div>' +
+                  '<button type="button" class="booth-open-btn" style="padding:0.78rem;font-size:1.15rem" data-open-band-merch="' + escapeHtml(cur.band) + '">查看「' + escapeHtml(cur.band) + '」周邊 →</button>'
+                : '<div class="stage-card-body"><div><div class="stage-band-name" style="font-size:1.85rem;color:#C8D3CA">' + escapeHtml(sd.phaseLabel) + '</div>' +
+                  '<div class="stage-meta">' + escapeHtml(sd.stage.motif) + '</div></div></div>' +
+                  '<div class="standby-meter"><div class="standby-wave" aria-hidden="true">' + waveBars + '</div>' +
+                  (nxt ? '<span class="standby-countdown">調音待機中 · 距下一場開演約 ' + waitMins + ' 分</span>' : '<span class="standby-countdown" style="color:#B0BDB4">當日演出皆已落幕</span>') +
+                  '</div>';
 
             const nextHtml = nxt
                 ? '<div class="stage-next-line">下一場 · <strong style="color:#F4F0E6">' + escapeHtml(nxt.band) + '</strong> (' + STORE.formatTime(nxt.start) + ')</div>'
@@ -190,7 +217,7 @@
         const qBadge = (code) => code === 'busy' || code === 'restocking' ? 'status-pill--low' : code === 'closed' ? 'status-pill--soldout' : code === 'moderate' ? 'status-pill--live' : 'status-pill--plenty';
         const liveArr = Array.from(info.activeBands);
 
-        container.innerHTML =
+        const nextHtml =
             buildStageCard(info.growth, 'growth') +
             buildStageCard(info.voyage, 'voyage') +
             '<article class="twin-card twin-card--official"><div style="display:flex;flex-direction:column;gap:1.1rem">' +
@@ -204,9 +231,14 @@
             '<div class="card-eyebrow-row"><span class="card-label">樂團周邊 · POS #02</span><span class="status-pill ' + qBadge(artQ.congestionCode) + '">' + artQ.congestionLabel + '</span></div>' +
             '<div class="stage-band-name">聲波拱廊</div>' +
             '<div class="booth-queue-row"><div><span class="booth-queue-num">' + artQ.peopleCount + '</span><span class="booth-queue-unit">人排隊中</span></div><span class="mono-num" style="color:#FF8C5B;font-size:1.25rem">約 ' + artQ.waitMinutes + ' 分</span></div>' +
-            '<div style="font-size:1.2rem;color:' + (liveArr.length ? '#FFA278' : '#A6B2AA') + '">' + (liveArr.length ? '● 演出熱賣：' + escapeHtml(liveArr.join('、')) : '17 組參演樂團周邊寄售中') + '</div>' +
+            '<div style="font-size:1.22rem;color:' + (liveArr.length ? '#FFA278' : '#B0BDB4') + '">' + (liveArr.length ? '● 演出熱賣：' + escapeHtml(liveArr.join('、')) : '17 組參演樂團周邊寄售中') + '</div>' +
             '<div class="booth-stock-chips"><span class="mini-stock-chip" style="color:#9DE0C1">充足 ' + artSum.plenty + '</span><span class="mini-stock-chip" style="color:#F5BA72">少量 ' + artSum.low + '</span><span class="mini-stock-chip" style="color:#F08B7A">完售 ' + artSum.soldout + '</span></div>' +
             '</div><button type="button" class="booth-open-btn booth-open-btn--artist" data-open-booth="artist">進入聲波拱廊 →</button></article>';
+
+        if (lastCardsHtml !== nextHtml) {
+            container.innerHTML = nextHtml;
+            lastCardsHtml = nextHtml;
+        }
     }
 
     /* ── 4. 主辦戰情面板 ── */
@@ -214,8 +246,12 @@
         const st = STORE.getState();
         const isOrg = st.viewMode === 'organizer';
         document.body.dataset.role = st.viewMode;
-        $('viewFanBtn').classList.toggle('is-active', !isOrg);
-        $('viewOrgBtn').classList.toggle('is-active', isOrg);
+        const fanBtn = $('viewFanBtn');
+        const orgBtn = $('viewOrgBtn');
+        fanBtn.classList.toggle('is-active', !isOrg);
+        orgBtn.classList.toggle('is-active', isOrg);
+        fanBtn.setAttribute('aria-selected', String(!isOrg));
+        orgBtn.setAttribute('aria-selected', String(isOrg));
         if (!isOrg) return;
 
         const m = STORE.getGlobalMetrics();
@@ -236,13 +272,17 @@
             .map((p) => ({ p, s: STORE.getStockStatus(p.id) }))
             .filter((x) => x.s.code !== 'plenty')
             .sort((a, b) => a.s.stock - b.s.stock);
-        restockEl.innerHTML = alerts.length === 0
+        const restockHtml = alerts.length === 0
             ? '<div style="padding:1rem;color:#9DE0C1;font-size:1.3rem">目前全場庫存皆為「充足」狀態。</div>'
             : alerts.map(({ p, s }) =>
                 '<div class="org-restock-row"><div><span class="status-pill status-pill--' + s.code + '" style="margin-right:0.7rem">' + s.label + '</span>' +
-                '<strong>' + escapeHtml(p.shortName || p.name) + '</strong> <span class="mono-num" style="color:#A6B2AA">餘 ' + s.stock + '</span></div>' +
+                '<strong>' + escapeHtml(p.shortName || p.name) + '</strong> <span class="mono-num" style="color:#B0BDB4">餘 ' + s.stock + '</span></div>' +
                 '<button type="button" class="org-restock-btn" data-restock-id="' + p.id + '">+15 補貨</button></div>'
             ).join('');
+        if (restockEl.dataset.lastHtml !== restockHtml) {
+            restockEl.innerHTML = restockHtml;
+            restockEl.dataset.lastHtml = restockHtml;
+        }
 
         $('orgTxFeed').innerHTML = st.transactions.slice(0, 12).map((tx) =>
             '<div class="tx-item ' + (tx.booth === 'artist' ? 'tx-item--artist' : '') + '"><div>' +
@@ -252,7 +292,7 @@
         ).join('');
     }
 
-    /* ── 5. 統一雙攤周邊 Modal (局部零閃爍更新) ── */
+    /* ── 5. 統一雙攤周邊 Modal (局部零閃爍更新 + 即時刷新「即將登場 X 分」與歇業鎖定) ── */
     function renderBoothModal() {
         const modal = $('boothModal');
         if (!modal || !modal.classList.contains('is-open')) return;
@@ -262,16 +302,19 @@
         const isArtist = activeModalBooth === 'artist';
         const info = STORE.getStageStatus(st.clock.day, st.clock.minutes);
         const q = STORE.getBoothQueue(activeModalBooth);
+        const boothClosed = q.status === 'closed';
         const sum = STORE.getBoothSummary(activeModalBooth);
         const totals = STORE.getWishlistTotals();
 
         $('boothModalDialog').classList.toggle('twin-modal-dialog--artist', isArtist);
         $('boothModalTitle').textContent = isArtist ? '聲波拱廊 · 樂團周邊攤' : '游離溫室 · 官方周邊攤';
         document.querySelectorAll('[data-switch-booth]').forEach((b) => {
-            b.classList.toggle('is-active', b.dataset.switchBooth === activeModalBooth);
+            const act = b.dataset.switchBooth === activeModalBooth;
+            b.classList.toggle('is-active', act);
+            b.setAttribute('aria-selected', String(act));
         });
 
-        const statusDot = q.status === 'closed'
+        const statusDot = boothClosed
             ? '<span class="status-pill status-pill--soldout">已暫停營業</span>'
             : (q.status === 'restocking' ? '<span class="status-pill status-pill--low">補貨管制中</span>' : '<span class="status-pill status-pill--plenty"><span class="pulse-dot"></span>POS 即時連線</span>');
         $('boothModalSub').innerHTML = statusDot +
@@ -279,9 +322,9 @@
             '<span>充足 ' + sum.plenty + ' · 少量 ' + sum.low + ' · 完售 ' + sum.soldout + '</span>';
 
         const alertEl = $('boothStatusAlert');
-        if (q.status === 'closed') {
+        if (boothClosed) {
             alertEl.style.display = 'block';
-            alertEl.textContent = '⚠ 主辦單位目前已暫停此攤位收銀，以下僅供瀏覽商品目錄。';
+            alertEl.textContent = '⚠ 主辦單位目前已暫停此攤位收銀，以下僅供瀏覽商品目錄（暫停新增採購清單）。';
         } else if (q.status === 'restocking') {
             alertEl.style.display = 'block';
             alertEl.textContent = '◐ 攤位正進行現場補貨管制，等候時間可能略為延長。';
@@ -300,9 +343,8 @@
                 : '<div>' + escapeHtml(STORE.getHeadlineBroadcast().detailText) + ' — 可拖拉虛擬時鐘觀察舞台連動</div>';
         }
 
-        $('stickyBagSummary').textContent = totals.count + ' 件 · ' + STORE.formatCurrency(totals.total);
+        $('stickyBagSummary').textContent = totals.count + ' 件 · ' + STORE.formatCurrency(totals.total) + (totals.hasShortage ? '（含缺貨異動）' : '');
 
-        // 整理商品陣列與結構 Key (若結構未變則只做局部更新，根除閃爍)
         let items = STORE.getProductsByBooth(activeModalBooth).map((p) => {
             const schedules = isArtist ? STORE.getBandScheduleList(p.band) : [];
             const isLive = isArtist && info.activeBands.has(p.band);
@@ -324,26 +366,24 @@
             items.sort((a, b) => a.priority - b.priority);
         }
 
-        const structKey = activeModalBooth + '|' + artistFilter + '|' + artistSearch.trim().toLowerCase() + '|' + isOrg + '|' + items.map((x) => x.p.id + (x.isLive ? 'L' : '')).join(',');
+        // 結構 Key 只取決於商品排序列表；所有動態徽章、庫存、按鈕都在下方局部迴圈即時刷新
+        const structKey = activeModalBooth + '|' + artistFilter + '|' + artistSearch.trim().toLowerCase() + '|' + items.map((x) => x.p.id).join(',');
         const grid = $('boothMerchGrid');
 
         if (lastRenderedModalKey !== structKey) {
             lastRenderedModalKey = structKey;
             if (items.length === 0) {
-                grid.innerHTML = '<div style="grid-column:1/-1;padding:3rem;text-align:center;color:#A6B2AA;font-size:1.5rem">沒有符合條件的商品。</div>';
+                grid.innerHTML = '<div style="grid-column:1/-1;padding:3rem;text-align:center;color:#B0BDB4;font-size:1.5rem">沒有符合條件的商品。</div>';
                 return;
             }
-            grid.innerHTML = items.map(({ p, schedules, isLive, liveStage, upInfo, stockStatus }) => {
+            grid.innerHTML = items.map(({ p, schedules, stockStatus }) => {
                 const schedText = schedules.map((s) => 'D' + s.day + ' ' + STORE.formatTime(s.start) + ' ' + DATA.STAGES[s.stage].name).join(' / ');
-                const liveBadge = isLive
-                    ? '<span class="status-pill status-pill--live"><span class="pulse-dot"></span>演出中 · ' + escapeHtml(liveStage.name) + '</span>'
-                    : (upInfo ? '<span class="status-pill status-pill--growth-live">即將登場 ' + upInfo.minutesToNext + ' 分</span>' : '');
                 return (
-                    '<article class="merch-card ' + (isLive ? 'is-live-band ' : '') + (stockStatus.code === 'soldout' ? 'is-soldout' : '') + '" data-merch-id="' + p.id + '">' +
+                    '<article class="merch-card" data-merch-id="' + p.id + '">' +
                     '<div class="merch-img-wrap">' +
                     '<img src="' + p.image + '" alt="' + escapeHtml(p.name) + '" class="merch-img" loading="lazy">' +
-                    '<div class="merch-badges-top">' + liveBadge + '<span class="status-pill js-stock-pill status-pill--' + stockStatus.code + '">' + stockStatus.label + (isOrg ? ' · 餘 ' + stockStatus.stock : '') + '</span></div>' +
-                    (isArtist ? '<div class="merch-band-avatar"><img src="' + p.bandImage + '" alt="' + escapeHtml(p.band) + '"><span>' + escapeHtml(p.band) + '</span></div>' : '') +
+                    '<div class="merch-badges-top"><span class="js-live-badge"></span><span class="status-pill js-stock-pill status-pill--' + stockStatus.code + '"></span></div>' +
+                    (isArtist ? '<div class="merch-band-avatar"><span class="merch-avatar-crop"><img src="' + p.bandImage + '" alt="' + escapeHtml(p.band) + '"></span><span>' + escapeHtml(p.band) + '</span></div>' : '') +
                     '</div>' +
                     '<div class="merch-content">' +
                     '<div class="merch-cat">' + escapeHtml(p.category) + (schedText ? ' · ' + escapeHtml(schedText) : '') + '</div>' +
@@ -358,11 +398,24 @@
             }).join('');
         }
 
-        // 局部刷新每張卡片的庫存與按鈕狀態
-        items.forEach(({ p, stockStatus }) => {
+        // 局部刷新每張卡片的演出倒數徽章、庫存與按鈕狀態（零閃爍、零凍結）
+        items.forEach(({ p, isLive, liveStage, upInfo, stockStatus }) => {
             const card = grid.querySelector('[data-merch-id="' + p.id + '"]');
             if (!card) return;
+            card.classList.toggle('is-live-band', Boolean(isLive));
             card.classList.toggle('is-soldout', stockStatus.code === 'soldout');
+
+            const liveEl = card.querySelector('.js-live-badge');
+            if (liveEl) {
+                const badgeHtml = isLive && liveStage
+                    ? '<span class="status-pill status-pill--live"><span class="pulse-dot"></span>演出中 · ' + escapeHtml(liveStage.name) + '</span>'
+                    : (upInfo ? '<span class="status-pill status-pill--growth-live">即將登場 ' + upInfo.minutesToNext + ' 分</span>' : '');
+                if (liveEl.dataset.lastHtml !== badgeHtml) {
+                    liveEl.innerHTML = badgeHtml;
+                    liveEl.dataset.lastHtml = badgeHtml;
+                }
+            }
+
             const pill = card.querySelector('.js-stock-pill');
             if (pill) {
                 pill.className = 'status-pill js-stock-pill status-pill--' + stockStatus.code;
@@ -377,35 +430,85 @@
             if (act) {
                 const wishQty = st.wishlist[p.id] || 0;
                 const restockBtn = isOrg ? '<button type="button" class="org-restock-btn" data-restock-id="' + p.id + '">+15</button>' : '';
-                const ctrlBtn = stockStatus.code === 'soldout'
-                    ? '<button type="button" class="btn-add-wish" disabled>已完售</button>'
-                    : (wishQty > 0
-                        ? '<div class="inline-qty"><button type="button" data-wish-dec="' + p.id + '">−</button><span>' + wishQty + '</span><button type="button" data-wish-inc="' + p.id + '"' + (wishQty >= stockStatus.stock ? ' disabled' : '') + '>+</button></div>'
-                        : '<button type="button" class="btn-add-wish" data-wish-inc="' + p.id + '">+ 清單</button>');
-                act.innerHTML = restockBtn + ctrlBtn;
+                let ctrlBtn = '';
+                if (stockStatus.code === 'soldout') {
+                    ctrlBtn = wishQty > 0
+                        ? '<button type="button" class="btn-add-wish" data-wish-remove="' + p.id + '">完售 · 移除(' + wishQty + ')</button>'
+                        : '<button type="button" class="btn-add-wish" disabled>已完售</button>';
+                } else if (wishQty > 0) {
+                    const incDisabled = boothClosed || wishQty >= stockStatus.stock;
+                    ctrlBtn =
+                        '<div class="inline-qty">' +
+                        '<button type="button" data-wish-dec="' + p.id + '" aria-label="減少數量">−</button>' +
+                        '<span>' + wishQty + '</span>' +
+                        '<button type="button" data-wish-inc="' + p.id + '" aria-label="增加數量"' + (incDisabled ? ' disabled' : '') + '>+</button>' +
+                        '</div>';
+                } else {
+                    ctrlBtn = '<button type="button" class="btn-add-wish" data-wish-inc="' + p.id + '"' + (boothClosed ? ' disabled' : '') + '>' + (boothClosed ? '暫停中' : '+ 清單') + '</button>';
+                }
+                const nextActHtml = restockBtn + ctrlBtn;
+                if (act.dataset.lastHtml !== nextActHtml) {
+                    act.innerHTML = nextActHtml;
+                    act.dataset.lastHtml = nextActHtml;
+                }
             }
         });
     }
 
-    function openBoothModal(boothId) {
-        closeAllModals();
+    function openBoothModal(boothId, presetSearch) {
+        if (!$('boothModal').classList.contains('is-open') && !$('wishlistModal').classList.contains('is-open')) {
+            lastModalTrigger = document.activeElement;
+        }
+        returnToBoothFromWish = false;
+        document.querySelectorAll('.twin-modal.is-open').forEach((m) => m.classList.remove('is-open'));
         activeModalBooth = boothId === 'artist' ? 'artist' : 'official';
+        if (typeof presetSearch === 'string') {
+            artistFilter = 'all';
+            artistSearch = presetSearch;
+            const inp = $('artistSearchInput');
+            if (inp) inp.value = presetSearch;
+            document.querySelectorAll('#artistFilterBar [data-filter]').forEach((b) => b.classList.toggle('is-active', b.dataset.filter === 'all'));
+        }
         lastRenderedModalKey = '';
-        $('boothModal').classList.add('is-open');
+        const modal = $('boothModal');
+        modal.classList.add('is-open');
+        const body = $('boothModalBody');
+        if (body) body.scrollTop = 0;
         document.body.style.overflow = 'hidden';
         renderBoothModal();
+        const closeBtn = modal.querySelector('.modal-close');
+        if (closeBtn) setTimeout(() => closeBtn.focus(), 20);
     }
 
-    function openWishlistModal() {
-        closeAllModals();
-        $('wishlistModal').classList.add('is-open');
+    function openWishlistModal(fromBooth) {
+        const wasBoothOpen = fromBooth === true || $('boothModal').classList.contains('is-open');
+        if (!wasBoothOpen && !$('wishlistModal').classList.contains('is-open')) {
+            lastModalTrigger = document.activeElement;
+        }
+        returnToBoothFromWish = wasBoothOpen;
+        document.querySelectorAll('.twin-modal.is-open').forEach((m) => m.classList.remove('is-open'));
+        const modal = $('wishlistModal');
+        modal.classList.add('is-open');
         document.body.style.overflow = 'hidden';
         renderWishlistModal();
+        const closeBtn = modal.querySelector('.modal-close');
+        if (closeBtn) setTimeout(() => closeBtn.focus(), 20);
     }
 
-    function closeAllModals() {
+    function closeAllModals(restoreBoothIfApplicable) {
+        const wasWishOpen = $('wishlistModal').classList.contains('is-open');
         document.querySelectorAll('.twin-modal.is-open').forEach((m) => m.classList.remove('is-open'));
+        if (restoreBoothIfApplicable && wasWishOpen && returnToBoothFromWish) {
+            returnToBoothFromWish = false;
+            openBoothModal(activeModalBooth);
+            return;
+        }
+        returnToBoothFromWish = false;
         document.body.style.overflow = '';
+        if (lastModalTrigger && typeof lastModalTrigger.focus === 'function') {
+            lastModalTrigger.focus();
+            lastModalTrigger = null;
+        }
     }
 
     function renderWishlistUi() {
@@ -413,7 +516,7 @@
         $('wishlistCountBadge').textContent = String(totals.count);
         const fab = $('fanBagFab');
         if (fab) {
-            fab.classList.toggle('is-visible', totals.count > 0);
+            fab.classList.toggle('is-visible', totals.rawCount > 0);
             $('fanBagFabText').textContent = totals.count + ' 件';
         }
         renderWishlistModal();
@@ -424,25 +527,43 @@
         if (!modal || !modal.classList.contains('is-open')) return;
         const body = $('wishlistBody');
         const totals = STORE.getWishlistTotals();
+        const backBtnHtml = returnToBoothFromWish
+            ? '<button type="button" class="brass-btn" id="backToBoothBtn">← 返回繼續挑選</button>'
+            : '';
+
         if (totals.items.length === 0) {
-            body.innerHTML = '<div style="padding:3rem 1rem;text-align:center;color:#A6B2AA;font-size:1.4rem">尚未加入任何周邊。前往「游離溫室」或「聲波拱廊」挑選吧！</div>';
+            body.innerHTML =
+                '<div style="padding:3rem 1rem;text-align:center;color:#B0BDB4;font-size:1.4rem">尚未加入任何周邊。前往「游離溫室」或「聲波拱廊」挑選吧！</div>' +
+                (backBtnHtml ? '<div style="display:flex;justify-content:flex-end">' + backBtnHtml + '</div>' : '');
             return;
         }
+
+        const shortageBanner = totals.hasShortage
+            ? '<div style="margin-bottom:1.2rem;padding:0.9rem 1.2rem;background:rgba(226,155,75,0.18);border:1px solid rgba(226,155,75,0.55);color:#FFE2B8;font-size:1.22rem;display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">' +
+              '<span>⚠ 部分商品現場已售完或庫存減少，預算已自動依可購數量試算。</span>' +
+              '<button type="button" class="brass-btn" id="pruneWishBtn" style="padding:0.4rem 0.9rem;font-size:1.1rem">一鍵對齊庫存</button></div>'
+            : '';
+
         body.innerHTML =
-            totals.items.map(({ product, qty, stockStatus }) =>
-                '<div class="wish-row"><div><strong style="color:#F4F0E6">' + escapeHtml(product.name) + '</strong>' +
-                '<div class="mono-num" style="font-size:1.15rem;color:#A6B2AA;margin-top:0.3rem">' + STORE.formatCurrency(product.price) +
-                ' · ' + stockStatus.label + (stockStatus.stock < qty ? '（庫存已異動）' : '') + '</div></div>' +
-                '<div class="qty-ctrl"><button type="button" class="qty-btn" data-wish-dec="' + product.id + '">−</button>' +
-                '<span class="mono-num">' + qty + '</span>' +
-                '<button type="button" class="qty-btn" data-wish-inc="' + product.id + '"' + (qty >= stockStatus.stock ? ' disabled' : '') + '>+</button></div></div>'
-            ).join('') +
-            '<div style="display:flex;justify-content:space-between;align-items:center;padding-top:2rem;font-size:1.5rem">' +
-            '<span style="color:#A6B2AA">現場採買預算（共 ' + totals.count + ' 件）</span>' +
+            shortageBanner +
+            totals.items.map(({ product, qty, availQty, shortage, stockStatus }) => {
+                const boothClosed = STORE.getState().booths[product.booth].status === 'closed';
+                return (
+                    '<div class="wish-row"><div style="min-width:0;flex:1"><strong style="color:#F4F0E6">' + escapeHtml(product.name) + '</strong>' +
+                    '<div class="mono-num" style="font-size:1.15rem;color:' + (shortage > 0 ? '#F5BA72' : '#B0BDB4') + ';margin-top:0.3rem">' + STORE.formatCurrency(product.price) +
+                    ' · ' + stockStatus.label + (shortage > 0 ? '（可購 ' + availQty + ' / 原選 ' + qty + '）' : '') + '</div></div>' +
+                    '<div class="qty-ctrl"><button type="button" class="qty-btn" data-wish-dec="' + product.id + '" aria-label="減少數量">−</button>' +
+                    '<span class="mono-num">' + qty + '</span>' +
+                    '<button type="button" class="qty-btn" data-wish-inc="' + product.id + '" aria-label="增加數量"' + (boothClosed || qty >= stockStatus.stock ? ' disabled' : '') + '>+</button></div></div>'
+                );
+            }).join('') +
+            '<div style="display:flex;justify-content:space-between;align-items:center;padding-top:2rem;font-size:1.45rem;gap:1rem;flex-wrap:wrap">' +
+            '<span style="color:#B0BDB4">現場可購預算（共 ' + totals.count + ' 件）</span>' +
             '<strong class="mono-num" style="font-size:2.4rem;color:#C8A97E">' + STORE.formatCurrency(totals.total) + '</strong></div>' +
-            '<div style="display:flex;justify-content:flex-end;gap:1rem;margin-top:2rem">' +
+            '<div style="display:flex;justify-content:flex-end;gap:0.9rem;margin-top:2rem;flex-wrap:wrap">' +
+            backBtnHtml +
             '<button type="button" class="brass-btn" id="clearWishlistBtn">清空清單</button>' +
-            '<button type="button" class="brass-btn brass-btn--hot" id="closeWishBtn">記下清單</button></div>';
+            '<button type="button" class="brass-btn brass-btn--hot" id="closeWishBtn">完成確認</button></div>';
     }
 
     /* ── 6. 主辦專用頁內迷你 POS 抽屜 ── */
@@ -459,17 +580,13 @@
 
         document.querySelectorAll('.qpos-tab').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.qposBooth === qposBooth));
 
-        let list = STORE.getProductsByBooth(qposBooth);
-        if (qposBooth === 'artist') {
-            list = list.slice().sort((a, b) => (info.activeBands.has(a.band) ? 0 : 1) - (info.activeBands.has(b.band) ? 0 : 1));
-        }
-
-        $('qposList').innerHTML = list.map((p) => {
+        const list = STORE.getProductsByBooth(qposBooth);
+        const nextHtml = list.map((p) => {
             const s = STORE.getStockStatus(p.id);
             const isLive = p.band && info.activeBands.has(p.band);
             return (
                 '<div class="qpos-item" style="' + (isLive ? 'border-color:rgba(244,93,28,0.7)' : '') + '">' +
-                '<div style="min-width:0"><div class="qpos-item-name">' + (isLive ? '🔥 ' : '') + escapeHtml(p.shortName || p.name) + '</div>' +
+                '<div style="min-width:0"><div class="qpos-item-name">' + (isLive ? '● ' : '') + escapeHtml(p.shortName || p.name) + '</div>' +
                 '<div class="qpos-item-meta">' + STORE.formatCurrency(p.price) + ' · ' + s.label + '（餘 ' + s.stock + '）</div></div>' +
                 (s.code === 'soldout'
                     ? '<button type="button" class="org-restock-btn" data-restock-id="' + p.id + '">補貨</button>'
@@ -477,6 +594,11 @@
                 '</div>'
             );
         }).join('');
+
+        if (lastQposHtml !== nextHtml) {
+            $('qposList').innerHTML = nextHtml;
+            lastQposHtml = nextHtml;
+        }
     }
 
     function pushSaleToast(ev) {
@@ -504,31 +626,31 @@
         if (simBtn) {
             const on = STORE.getState().autoSim;
             simBtn.classList.toggle('is-on', on);
+            simBtn.setAttribute('aria-pressed', String(Boolean(on)));
             simBtn.textContent = on ? '● 自動買氣模擬中' : '○ 啟動自動買氣模擬';
         }
     }
 
-    /* ── 初始化與事件委派 (零吞點擊) ── */
+    /* ── 初始化與事件委派 ── */
     document.addEventListener('DOMContentLoaded', () => {
         STORE.initTimers('live');
 
-        // 啟動 3D 迷幻綠洲場景
         scene = global.DriftOasisScene.createScene({
             container: $('oasisViewport'),
             canvas: $('oasisCanvas'),
             pinsLayer: $('oasisPinsLayer'),
             onNodeSelect: (nodeId) => {
-                document.querySelectorAll('.cam-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.cam === nodeId));
-                previewNodeId = nodeId;
+                selectCameraPreset(nodeId, false);
+            },
+            onCanvasDismiss: () => {
+                previewNodeId = null;
                 renderNodePreview();
             }
         });
 
-        // 視角切換
         $('viewFanBtn').addEventListener('click', () => STORE.setViewMode('fan'));
         $('viewOrgBtn').addEventListener('click', () => STORE.setViewMode('organizer'));
 
-        // 時鐘與時間軸一體化拖曳
         $('dayTab1').addEventListener('click', () => STORE.setClock({ day: 1 }));
         $('dayTab2').addEventListener('click', () => STORE.setClock({ day: 2 }));
         $('clockSlider').addEventListener('input', (e) => STORE.setClock({ minutes: Number(e.target.value), playing: false }));
@@ -538,34 +660,59 @@
             btn.addEventListener('click', () => STORE.setClock({ minutes: Number(btn.dataset.presetMin), playing: false }));
         });
 
-        // 時間軸軌道直接拖曳 / 點擊 / Hover 預覽
+        // 雙軌時間軸：解耦「觸控橫滑瀏覽」與「明確單擊 (<6px) / 桌機滑鼠拖曳」
         const tracksWrap = $('scrubberTracksWrap');
         let scrubbing = false;
+        let trackDownX = 0;
+        let trackDownY = 0;
+        let trackMoved = false;
+
         const scrubFromPointer = (clientX) => {
             const lane = $('trackGrowth');
             if (!lane) return;
             const rect = lane.getBoundingClientRect();
+            if (rect.width <= 0) return;
             const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
             const min = DATA.CLOCK_BOUNDS.min + ratio * (DATA.CLOCK_BOUNDS.max - DATA.CLOCK_BOUNDS.min);
             STORE.setClock({ minutes: Math.round(min), playing: false });
         };
+
+        tracksWrap.addEventListener('pointerdown', (e) => {
+            trackDownX = e.clientX;
+            trackDownY = e.clientY;
+            trackMoved = false;
+            // 觸控裝置保留原生橫向捲動看晚間場次；滑鼠在軌道背景才進入連續拖曳
+            if (e.pointerType === 'mouse' && !e.target.closest('[data-jump-min]')) {
+                scrubbing = true;
+                scrubFromPointer(e.clientX);
+            }
+        });
+
+        global.addEventListener('pointermove', (e) => {
+            if (Math.hypot(e.clientX - trackDownX, e.clientY - trackDownY) > 6) {
+                trackMoved = true;
+            }
+            if (scrubbing) scrubFromPointer(e.clientX);
+        });
+
+        const stopScrubbing = () => { scrubbing = false; };
+        global.addEventListener('pointerup', stopScrubbing);
+        global.addEventListener('pointercancel', stopScrubbing);
+        global.addEventListener('blur', stopScrubbing);
+
         tracksWrap.addEventListener('click', (e) => {
+            if (trackMoved) return;
             const slot = e.target.closest('[data-jump-min]');
             if (slot) {
                 STORE.setClock({ minutes: Number(slot.dataset.jumpMin), playing: false });
+                $('scrubberHoverTip').textContent = STORE.formatTime(Number(slot.dataset.start)) + '–' + STORE.formatTime(Number(slot.dataset.end)) + ' · ' + slot.dataset.band + '（' + slot.dataset.genre + '）';
                 return;
             }
-            scrubFromPointer(e.clientX);
+            if (!e.target.closest('.scrubber-stage-label')) {
+                scrubFromPointer(e.clientX);
+            }
         });
-        tracksWrap.addEventListener('pointerdown', (e) => {
-            if (e.target.closest('[data-jump-min]')) return;
-            scrubbing = true;
-            scrubFromPointer(e.clientX);
-        });
-        global.addEventListener('pointermove', (e) => {
-            if (scrubbing) scrubFromPointer(e.clientX);
-        });
-        global.addEventListener('pointerup', () => { scrubbing = false; });
+
         tracksWrap.addEventListener('mouseover', (e) => {
             const slot = e.target.closest('.scrubber-slot');
             if (slot) {
@@ -573,27 +720,25 @@
             }
         });
 
-        // 鏡頭按鈕與縮放
+        // 鏡頭快捷與縮放
         document.querySelectorAll('.cam-btn').forEach((btn) => {
             btn.addEventListener('click', () => {
-                document.querySelectorAll('.cam-btn').forEach((b) => b.classList.remove('is-active'));
-                btn.classList.add('is-active');
-                previewNodeId = btn.dataset.cam === 'overview' ? null : btn.dataset.cam;
-                if (scene) scene.flyTo(btn.dataset.cam);
-                renderNodePreview();
+                selectCameraPreset(btn.dataset.cam, true);
             });
         });
-        $('zoomInBtn').addEventListener('click', () => scene && scene.zoomBy(0.2));
-        $('zoomOutBtn').addEventListener('click', () => scene && scene.zoomBy(-0.2));
+        $('zoomInBtn').addEventListener('click', () => scene && scene.zoomBy(0.22));
+        $('zoomOutBtn').addEventListener('click', () => scene && scene.zoomBy(-0.22));
         $('zoomResetBtn').addEventListener('click', () => {
-            if (scene) scene.resetView();
-            previewNodeId = null;
-            renderNodePreview();
+            selectCameraPreset('overview', true);
         });
 
-        // 主辦沙盒控制
+        // 主辦沙盒控制（含重置確認防呆）
         $('autoSimBtn').addEventListener('click', () => STORE.setAutoSim(!STORE.getState().autoSim));
-        $('resetSimBtn').addEventListener('click', () => STORE.resetAllData());
+        $('resetSimBtn').addEventListener('click', () => {
+            if (global.confirm('確定要將全場庫存、時鐘與 POS 交易紀錄重置回初始狀態嗎？')) {
+                STORE.resetAllData();
+            }
+        });
         $('boothStatusOfficial').addEventListener('change', (e) => STORE.setBoothStatus('official', e.target.value));
         $('boothStatusArtist').addEventListener('change', (e) => STORE.setBoothStatus('artist', e.target.value));
         $('toggleMiniPosBtn').addEventListener('click', () => {
@@ -606,6 +751,8 @@
             btn.addEventListener('click', () => {
                 activeModalBooth = btn.dataset.switchBooth;
                 lastRenderedModalKey = '';
+                const body = $('boothModalBody');
+                if (body) body.scrollTop = 0;
                 renderBoothModal();
             });
         });
@@ -621,10 +768,22 @@
             renderBoothModal();
         });
 
-        // 全頁事件委派 (零吞點擊)
+        // 全頁事件委派
         document.addEventListener('click', (e) => {
             const openBooth = e.target.closest('[data-open-booth]');
             if (openBooth) { openBoothModal(openBooth.dataset.openBooth); return; }
+
+            const openBandMerch = e.target.closest('[data-open-band-merch]');
+            if (openBandMerch) {
+                openBoothModal('artist', openBandMerch.dataset.openBandMerch || '');
+                return;
+            }
+
+            if (e.target.closest('[data-dismiss-preview]')) {
+                previewNodeId = null;
+                renderNodePreview();
+                return;
+            }
 
             const restock = e.target.closest('[data-restock-id]');
             if (restock && STORE.getState().viewMode === 'organizer') {
@@ -638,20 +797,25 @@
             const wDec = e.target.closest('[data-wish-dec]');
             if (wDec) { STORE.updateWishlist(wDec.dataset.wishDec, -1); return; }
 
+            const wRem = e.target.closest('[data-wish-remove]');
+            if (wRem) { STORE.updateWishlist(wRem.dataset.wishRemove, -999); return; }
+
             const qSell = e.target.closest('[data-qpos-sell]');
             if (qSell && STORE.getState().viewMode === 'organizer') {
                 STORE.checkoutOrder(qposBooth, [{ id: qSell.dataset.qposSell, qty: 1 }], '頁內迷你 POS');
                 return;
             }
 
+            if (e.target.closest('#pruneWishBtn')) { STORE.pruneWishlistToStock(); return; }
+            if (e.target.closest('#backToBoothBtn')) { closeAllModals(true); return; }
             if (e.target.closest('#clearWishlistBtn')) { STORE.clearWishlist(); return; }
-            if (e.target.closest('#closeWishBtn')) { closeAllModals(); return; }
-            if (e.target.closest('[data-close-modal]')) { closeAllModals(); return; }
+            if (e.target.closest('#closeWishBtn')) { closeAllModals(true); return; }
+            if (e.target.closest('[data-close-modal]')) { closeAllModals(true); return; }
         });
 
-        $('openWishlistBtn').addEventListener('click', openWishlistModal);
-        $('fanBagFab').addEventListener('click', openWishlistModal);
-        $('stickyOpenBagBtn').addEventListener('click', openWishlistModal);
+        $('openWishlistBtn').addEventListener('click', () => openWishlistModal(false));
+        $('fanBagFab').addEventListener('click', () => openWishlistModal(false));
+        $('stickyOpenBagBtn').addEventListener('click', () => openWishlistModal(true));
 
         $('quickPosFab').addEventListener('click', () => {
             $('quickPosDrawer').classList.toggle('is-open');
@@ -666,19 +830,24 @@
         });
 
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeAllModals();
+            if (e.key === 'Escape') {
+                if ($('quickPosDrawer') && $('quickPosDrawer').classList.contains('is-open')) {
+                    $('quickPosDrawer').classList.remove('is-open');
+                    return;
+                }
+                closeAllModals(true);
+            }
         });
 
-        // 支援 URL 參數直達特定舞台/攤位
+        // 安全驗證 URL ?stage= 白名單參數，防止無效字串造成 TypeError 崩潰
         const params = new URLSearchParams(global.location.search || '');
         const stageParam = params.get('stage');
-        if (stageParam && scene) {
-            scene.flyTo(stageParam);
-            previewNodeId = stageParam;
+        if (stageParam && VALID_CAMS.indexOf(stageParam) !== -1) {
+            selectCameraPreset(stageParam, true);
         }
 
+        STORE.onSale((ev) => pushSaleToast(ev));
         STORE.subscribe(renderAll);
-        STORE.onSale(pushSaleToast);
         renderAll();
     });
 })(window);

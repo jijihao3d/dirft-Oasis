@@ -8,7 +8,7 @@
     <link rel="icon" type="image/x-icon" href="img/logo.ico">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700;900&family=Shrikhand&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Fraunces:ital,opsz,wght@0,9..144,700..900;1,9..144,700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700;900&family=Shrikhand&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="reset.css">
     <link rel="stylesheet" href="css/pos.css">
 </head>
@@ -34,14 +34,14 @@
 
     <main class="pos-workspace">
         <section class="pos-catalog">
-            <div class="pos-booth-tabs">
-                <button type="button" class="booth-tab is-active" data-booth="official">
+            <div class="pos-booth-tabs" role="tablist" aria-label="切換收銀終端攤位">
+                <button type="button" class="booth-tab is-active" data-booth="official" role="tab" aria-selected="true">
                     <span class="mono">CONSOLE #01 · GREENHOUSE</span>
-                    <strong>游離溫室 · 官方周邊攤</strong>
+                    <strong>游離溫室 · 官方周邊攤 <span class="tab-draft-badge" id="tabBadgeOfficial" style="display:none"></span></strong>
                 </button>
-                <button type="button" class="booth-tab" data-booth="artist">
+                <button type="button" class="booth-tab" data-booth="artist" role="tab" aria-selected="false">
                     <span class="mono">CONSOLE #02 · SONIC ARCADE</span>
-                    <strong>聲波拱廊 · 樂團周邊攤</strong>
+                    <strong>聲波拱廊 · 樂團周邊攤 <span class="tab-draft-badge" id="tabBadgeArtist" style="display:none"></span></strong>
                 </button>
             </div>
 
@@ -49,7 +49,7 @@
             <div class="pos-grid" id="posProductGrid"></div>
         </section>
 
-        <aside class="pos-sidebar">
+        <aside class="pos-sidebar" id="posReceiptSection">
             <!-- 鋸齒撕紙復古收據購物車 -->
             <div class="pos-receipt-card">
                 <div class="cart-head">
@@ -84,6 +84,15 @@
             </div>
         </aside>
     </main>
+
+    <!-- 手機／直向平板專屬 Sticky 收據捷徑列 (免滑動 8000px 即可跳轉結帳) -->
+    <div class="pos-mobile-bar" id="posMobileBar">
+        <div class="pos-mobile-bar-info">
+            <span>本攤收據</span>
+            <strong class="mono" id="posMobileSummary">0 件 · NT$ 0</strong>
+        </div>
+        <a href="#posReceiptSection" class="pos-mobile-jump-btn">前往收據結帳 ↓</a>
+    </div>
 
     <script defer src="js/twin-data.js"></script>
     <script defer src="js/twin-store.js"></script>

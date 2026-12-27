@@ -1,12 +1,13 @@
 /* ==========================================================================
-   游離綠洲 DIRFT OASIS — Hipgnosis × Pink Floyd 超現實 3D 數位孿生場景引擎
-   升級版：
-   1. 解除頁面滾動劫持 (僅 Ctrl/Meta + 滾輪縮放；觸控 touch-action: pan-y)
-   2. 補齊 page-Fullpic.jpg 核心神話地標：天際環狀行星漏斗漩渦、透空古羅馬石拱水道橋、
-      沉水黑膠扇形金屬高光與浪花、古希臘大理石雕像剪影
-   3. 36 點有機油畫起伏山丘與地中海尖頂絲柏樹叢
-   4. 迷幻同心音浪環 (Cymatic Oscilloscope Rings) + 雙色液態探照光束 + 油畫暗角
-   5. HTML 標牌全面 escapeHtml() 防護 + 手機窄螢幕分層防碰撞停靠
+   游離綠洲 DIRFT OASIS — 路線 A 旗艦版：主視覺像素精準對位 × 宇宙星雲夜幕引擎
+   - 對齊 img/page1.jpg (1920×1080) 真實像素座標與透視遮罩：
+     1. 游離溫室排隊人潮移回海灣東側真實草坡土徑（零水上漂）
+     2. 沉水黑膠旋轉高光對齊真實軸心 (0.734, 0.704)，具透視橢圓變換及吃水線＋女神雕像遮罩
+     3. 流淚之眼折射微光對準四顆青藍淚滴真實像素；水波避開前景平躺黑膠
+     4. 舞台分離 groundUV（水面音浪環）、beamUV（探照光束）與 pinUV（斜切黃銅微標）
+     5. 入夜融合 img/page-Fullpic.jpg 天際銀河星雲漏斗 + 世界視差星辰（避開山峰與眼球）
+     6. 拔除手機死釘四角座標：微標永遠跟隨地標，出界自動轉為無柄貼邊方向標 (◀ / ▶)
+     7. 精確 clampCamToBounds() 根除 zoom=1.0 幽靈平移與反拉死區，輕點空白處收合預覽卡
    ========================================================================== */
 (function (global) {
     'use strict';
@@ -47,40 +48,140 @@
         return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + alpha + ')';
     }
 
+    /* Hipgnosis 五段迷幻時序光影曲線：夜間維持高飽和普魯士深藍與星雲，黃昏賦予地平線赤陶洋紅霞光 */
     function getAtmosphere(minutes) {
-        // [minutes, skyTop, skyMid, skyLow, water, hillTop, hillMid, hillShadow, starAlpha, lampGlow, vortexTint]
         const keys = [
-            [750,  '#1D4E62', '#529099', '#D6CFAF', '#164C5F', '#7A9642', '#526A2D', '#243419', 0.08, 0.30, '#8AC6C8'],
-            [960,  '#1B4A5F', '#5C9296', '#DFC697', '#144456', '#728B3C', '#4A6228', '#203016', 0.14, 0.42, '#A4CFC4'],
-            [1100, '#192638', '#6B3D46', '#CF7640', '#132D3A', '#56642D', '#35411D', '#162111', 0.50, 0.90, '#D47B6A'],
-            [1215, '#091321', '#1D293B', '#3E3A47', '#0A1C27', '#293D26', '#182619', '#0B120C', 0.92, 1.00, '#6EC6CA'],
-            [1350, '#050A12', '#101F2E', '#242A36', '#06121A', '#1E301F', '#101C13', '#070D09', 1.00, 1.00, '#72B8C2']
+            // [min, skyTint, groundTint, multiplyAlpha, duskGlow, cosmicAlpha, lampGlow, mistAlpha, brightness, sat, contrast]
+            [750,  '#4AA0B5', '#F3E3BE', 0.04, 0.00, 0.00, 0.14, 0.22, 1.03, 1.04, 1.01], // 12:30 晨光油畫
+            [960,  '#3E8CA2', '#E8CE9B', 0.06, 0.10, 0.00, 0.22, 0.18, 1.00, 1.04, 1.02], // 16:00 晴空微風
+            [1100, '#1D3956', '#3A2318', 0.22, 0.62, 0.26, 0.78, 0.26, 0.91, 1.10, 1.05], // 18:20 赤陶黃昏
+            [1215, '#0C223D', '#0B1A1E', 0.50, 0.18, 0.76, 0.96, 0.28, 0.74, 1.12, 1.10], // 20:15 藍調星幕
+            [1350, '#07162B', '#061115', 0.64, 0.06, 0.95, 1.00, 0.24, 0.65, 1.12, 1.12]  // 22:30 星雲銀河
         ];
-        if (minutes <= keys[0][0]) {
-            const k = keys[0];
-            return { skyTop: k[1], skyMid: k[2], skyLow: k[3], water: k[4], hillTop: k[5], hillMid: k[6], hillShadow: k[7], starAlpha: k[8], lampGlow: k[9], vortexTint: k[10] };
-        }
+
+        const make = (k) => ({
+            skyTint: k[1], groundTint: k[2], multiplyAlpha: k[3],
+            duskGlow: k[4], cosmicAlpha: k[5], lampGlow: k[6], mistAlpha: k[7],
+            brightness: k[8], sat: k[9], contrast: k[10]
+        });
+
+        if (minutes <= keys[0][0]) return make(keys[0]);
         for (let i = 0; i < keys.length - 1; i += 1) {
             const k0 = keys[i];
             const k1 = keys[i + 1];
             if (minutes <= k1[0]) {
                 const t = (minutes - k0[0]) / (k1[0] - k0[0]);
                 return {
-                    skyTop: lerpColor(k0[1], k1[1], t),
-                    skyMid: lerpColor(k0[2], k1[2], t),
-                    skyLow: lerpColor(k0[3], k1[3], t),
-                    water: lerpColor(k0[4], k1[4], t),
-                    hillTop: lerpColor(k0[5], k1[5], t),
-                    hillMid: lerpColor(k0[6], k1[6], t),
-                    hillShadow: lerpColor(k0[7], k1[7], t),
-                    starAlpha: lerp(k0[8], k1[8], t),
-                    lampGlow: lerp(k0[9], k1[9], t),
-                    vortexTint: lerpColor(k0[10], k1[10], t)
+                    skyTint: lerpColor(k0[1], k1[1], t),
+                    groundTint: lerpColor(k0[2], k1[2], t),
+                    multiplyAlpha: lerp(k0[3], k1[3], t),
+                    duskGlow: lerp(k0[4], k1[4], t),
+                    cosmicAlpha: lerp(k0[5], k1[5], t),
+                    lampGlow: lerp(k0[6], k1[6], t),
+                    mistAlpha: lerp(k0[7], k1[7], t),
+                    brightness: lerp(k0[8], k1[8], t),
+                    sat: lerp(k0[9], k1[9], t),
+                    contrast: lerp(k0[10], k1[10], t)
                 };
             }
         }
-        const k = keys[keys.length - 1];
-        return { skyTop: k[1], skyMid: k[2], skyLow: k[3], water: k[4], hillTop: k[5], hillMid: k[6], hillShadow: k[7], starAlpha: k[8], lampGlow: k[9], vortexTint: k[10] };
+        return make(keys[keys.length - 1]);
+    }
+
+    /* 四大地標精準對齊 img/page1.jpg (1920×1080) 實測像素座標 */
+    const LANDMARKS = {
+        growth: {
+            id: 'growth',
+            kind: 'stage',
+            u: 0.192,
+            v: 0.620,
+            groundUV: [0.192, 0.742], // 石拱橋下方海灣水面
+            beamUV: [0.188, 0.562],   // 石拱橋頂／半沉水黑膠上緣
+            pinUV: [0.196, 0.475],
+            accent: '#8AB8A8',
+            cam: { fx: 0.205, fy: 0.57, zoom: 1.66 }
+        },
+        voyage: {
+            id: 'voyage',
+            kind: 'stage',
+            u: 0.734,
+            v: 0.680,
+            groundUV: [0.734, 0.774], // 直立赤陶黑膠底部白浪吃水面
+            beamUV: [0.734, 0.558],   // 直立黑膠頂緣後方
+            pinUV: [0.734, 0.492],
+            accent: '#F45D1C',
+            cam: { fx: 0.730, fy: 0.60, zoom: 1.64 }
+        },
+        official: {
+            id: 'official',
+            kind: 'booth',
+            u: 0.456, // 海灣東側真實草坡土徑起點（避開海灣水域）
+            v: 0.580,
+            pinUV: [0.456, 0.498],
+            accent: '#C8A97E',
+            queuePath: [
+                [0.462, 0.596], [0.478, 0.618], [0.492, 0.646], [0.504, 0.676], [0.512, 0.706]
+            ],
+            cam: { fx: 0.472, fy: 0.58, zoom: 1.62 }
+        },
+        artist: {
+            id: 'artist',
+            kind: 'booth',
+            u: 0.630, // 右中景草坡黑膠圓盤與小雕像露台
+            v: 0.522,
+            pinUV: [0.628, 0.436],
+            accent: '#E08A54',
+            queuePath: [
+                [0.620, 0.540], [0.602, 0.558], [0.584, 0.578], [0.564, 0.600], [0.546, 0.618]
+            ],
+            cam: { fx: 0.615, fy: 0.52, zoom: 1.62 }
+        }
+    };
+
+    /* 經像素 Bounding-Box 實測之四顆青藍玻璃淚珠座標 */
+    const PAINTED_TEARS = [
+        { u: 0.1045, v: 0.096, len: 0.048, phase: 2.5 },
+        { u: 0.3208, v: 0.192, len: 0.072, phase: 0.1 },
+        { u: 0.5318, v: 0.290, len: 0.040, phase: 1.8 },
+        { u: 0.6620, v: 0.196, len: 0.094, phase: 3.4 }
+    ];
+
+    /* 實測沉水黑膠軸心、透視傾角、橢圓比、吃水裁切線與前景希臘女神雕像遮罩 */
+    const PAINTED_VINYLS = [
+        {
+            u: 0.228, v: 0.437, rFrac: 0.056,
+            tilt: -0.32, scaleX: 0.88,
+            clipAboveV: 0.452, statueBox: null,
+            speed: 0.30
+        },
+        {
+            u: 0.734, v: 0.704, rFrac: 0.090,
+            tilt: 0.16, scaleX: 0.90,
+            clipAboveV: 0.770, statueBox: [0.731, 0.588, 0.790, 0.832],
+            speed: 0.42
+        }
+    ];
+
+    /* 避開山峰與眼球的世界座標星辰過濾器 */
+    function isSkySafeUV(u, v) {
+        if (v > 0.33) return false;
+        // 避開左右兩側高山稜線
+        if (u < 0.24 && v > 0.12 + u * 0.65) return false;
+        if (u > 0.76 && v > 0.14 + (1 - u) * 0.65) return false;
+        // 避開主要漂浮眼球區域
+        const eyes = [
+            [0.104, 0.088, 0.036],
+            [0.315, 0.168, 0.062],
+            [0.535, 0.268, 0.038],
+            [0.662, 0.162, 0.074],
+            [0.925, 0.122, 0.032]
+        ];
+        for (let i = 0; i < eyes.length; i += 1) {
+            const dx = u - eyes[i][0];
+            const dy = (v - eyes[i][1]) * 0.65;
+            if (Math.hypot(dx, dy) < eyes[i][2]) return false;
+        }
+        return true;
     }
 
     function createScene(options) {
@@ -88,87 +189,87 @@
         const canvas = options.canvas;
         const pinsLayer = options.pinsLayer;
         const onNodeSelect = options.onNodeSelect || function () {};
+        const onCanvasDismiss = options.onCanvasDismiss || function () {};
         if (!container || !canvas || !pinsLayer) return null;
 
         const ctx = canvas.getContext('2d');
         let width = 1000;
-        let height = 600;
+        let height = 580;
         let dpr = Math.min(global.devicePixelRatio || 1, 2);
 
-        const camera = { yaw: -0.32, pitch: 0.40, zoom: 1.0, targetX: 0, targetY: -8, targetZ: 0 };
-        const goalCamera = Object.assign({}, camera);
+        const reducedMotionQuery = global.matchMedia ? global.matchMedia('(prefers-reduced-motion: reduce)') : null;
+        let prefersReducedMotion = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+        if (reducedMotionQuery && reducedMotionQuery.addEventListener) {
+            reducedMotionQuery.addEventListener('change', (e) => { prefersReducedMotion = Boolean(e.matches); });
+        }
 
-        const CAMERA_PRESETS = {
-            overview: { yaw: -0.32, pitch: 0.40, zoom: 1.0,  targetX: 0,    targetY: -8,  targetZ: 0 },
-            growth:   { yaw: -0.58, pitch: 0.34, zoom: 1.48, targetX: -205, targetY: -36, targetZ: -105 },
-            voyage:   { yaw:  0.46, pitch: 0.34, zoom: 1.48, targetX:  215, targetY: -36, targetZ: -80 },
-            official: { yaw: -0.22, pitch: 0.38, zoom: 1.62, targetX: -115, targetY: -20, targetZ:  125 },
-            artist:   { yaw:  0.24, pitch: 0.38, zoom: 1.62, targetX:  130, targetY: -20, targetZ:  135 }
+        const bgImg = new Image();
+        let imgReady = false;
+        let imgRetried = false;
+        let imgW = 1920;
+        let imgH = 1080;
+        bgImg.onload = () => {
+            imgReady = true;
+            imgW = bgImg.naturalWidth || 1920;
+            imgH = bgImg.naturalHeight || 1080;
         };
-
-        const NODES = {
-            growth:   { id: 'growth',   kind: 'stage', x: -205, y: 0, z: -105, pinOffsetY: -120 },
-            voyage:   { id: 'voyage',   kind: 'stage', x:  215, y: 0, z: -80,  pinOffsetY: -120 },
-            official: { id: 'official', kind: 'booth', x: -115, y: 0, z:  125, pinOffsetY: -96 },
-            artist:   { id: 'artist',   kind: 'booth', x:  130, y: 0, z:  135, pinOffsetY: -96 }
+        bgImg.onerror = () => {
+            if (!imgRetried) {
+                imgRetried = true;
+                setTimeout(() => { bgImg.src = 'img/page1.jpg?retry=1'; }, 350);
+            }
         };
+        bgImg.src = 'img/page1.jpg';
 
-        // 36 點有機島嶼輪廓
-        const islandPts = Array.from({ length: 36 }, (_, i) => {
-            const ang = (i / 36) * Math.PI * 2;
-            const mod = 1 + 0.08 * Math.sin(ang * 3 + 0.5) + 0.05 * Math.cos(ang * 5 - 0.8);
-            return [Math.cos(ang) * 355 * mod, 0, Math.sin(ang) * 238 * mod];
-        });
+        // 載入直式全圖 page-Fullpic.jpg，於黃昏與星夜將真實繪畫銀河星雲與飛碟漏斗混合入天際
+        const cosmicImg = new Image();
+        let cosmicReady = false;
+        cosmicImg.onload = () => { cosmicReady = true; };
+        cosmicImg.src = 'img/page-Fullpic.jpg';
 
-        const ridgeInnerPts = Array.from({ length: 28 }, (_, i) => {
-            const ang = (i / 28) * Math.PI * 2;
-            const mod = 1 + 0.1 * Math.sin(ang * 4 + 1.2);
-            return [Math.cos(ang) * 255 * mod - 12, -2, Math.sin(ang) * 165 * mod - 6];
-        });
+        const cam = { fx: 0.50, fy: 0.50, zoom: 1.0 };
+        const goalCam = { fx: 0.50, fy: 0.50, zoom: 1.0 };
 
-        const stars = Array.from({ length: 110 }, (_, i) => ({
-            u: ((i * 73.13 + 17) % 100) / 100,
-            v: ((i * 41.7 + 9) % 56) / 100,
-            r: 0.65 + (i % 5) * 0.42,
-            phase: i * 1.37
-        }));
+        let pointerBiasX = 0;
+        let pointerBiasY = 0;
+        let hoveredNode = null;
+        let selectedNode = null;
 
-        const floatingEyes = [
-            { x: -315, y: -195, z: -235, s: 1.05, phase: 0.2 },
-            { x: 18,   y: -222, z: -260, s: 1.28, phase: 1.9 },
-            { x: 325,  y: -182, z: -225, s: 0.88, phase: 3.6 },
-            { x: -135, y: -148, z: -305, s: 0.62, phase: 5.1 }
-        ];
+        const stars = [];
+        for (let i = 0; i < 220 && stars.length < 105; i += 1) {
+            const u = ((i * 73.13 + 11) % 98 + 1) / 100;
+            const v = ((i * 41.7 + 3) % 33) / 100;
+            if (isSkySafeUV(u, v)) {
+                stars.push({
+                    u,
+                    v,
+                    r: 0.65 + (i % 4) * 0.42,
+                    phase: i * 1.37
+                });
+            }
+        }
 
-        // 地中海絲柏樹與灌木群
-        const cypresses = [
-            { x: -302, z: -28, h: 52, w: 9 },
-            { x: -284, z: -12, h: 42, w: 7.5 },
-            { x: -268, z: 48,  h: 46, w: 8 },
-            { x: -232, z: 162, h: 48, w: 8.5 },
-            { x: -168, z: -182, h: 50, w: 8.5 },
-            { x: -146, z: -176, h: 38, w: 6.5 },
-            { x: -102, z: -168, h: 36, w: 7 },
-            { x: 142,  z: -164, h: 44, w: 8 },
-            { x: 286,  z: -12, h: 54, w: 9.5 },
-            { x: 270,  z: 70,  h: 44, w: 7.5 },
-            { x: 238,  z: 166, h: 42, w: 8 },
-            { x: 10,   z: 196, h: 38, w: 7 },
-            { x: -26,  z: 192, h: 30, w: 6 },
-            { x: 34,   z: -156, h: 36, w: 6.8 }
+        const mistBands = [
+            { u: 0.15, v: 0.46, rw: 0.28, rh: 0.052, speed: 0.010, alpha: 0.20 },
+            { u: 0.58, v: 0.43, rw: 0.34, rh: 0.058, speed: 0.007, alpha: 0.17 },
+            { u: 0.82, v: 0.50, rw: 0.24, rh: 0.046, speed: 0.011, alpha: 0.15 },
+            { u: 0.36, v: 0.66, rw: 0.26, rh: 0.040, speed: 0.008, alpha: 0.14 }
         ];
 
         const saleRipples = [];
         const salePopups = [];
 
         const pinElements = {};
-        Object.keys(NODES).forEach((id) => {
+        Object.keys(LANDMARKS).forEach((id) => {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'twin-pin twin-pin--' + id;
+            btn.className = 'twin-pin twin-pin--micro twin-pin--' + id;
             btn.dataset.node = id;
+            btn.addEventListener('pointerenter', () => { hoveredNode = id; });
+            btn.addEventListener('pointerleave', () => { if (hoveredNode === id) hoveredNode = null; });
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
+                selectedNode = id;
                 flyTo(id);
                 onNodeSelect(id);
             });
@@ -176,722 +277,395 @@
             pinElements[id] = btn;
         });
 
-        function getResponsiveZoomFactor() {
-            if (width < 460) return 0.56;
-            if (width < 720) return 0.74;
-            return 1.0;
+        function getBaseCoverDims(z) {
+            const imgAspect = imgW / imgH;
+            const vpAspect = width / height;
+            const baseW = vpAspect > imgAspect ? width : height * imgAspect;
+            const baseH = vpAspect > imgAspect ? width / imgAspect : height;
+            return { drawW: baseW * z, drawH: baseH * z };
         }
 
-        function project(wx, wy, wz) {
-            const dx = wx - camera.targetX;
-            const dy = wy - camera.targetY;
-            const dz = wz - camera.targetZ;
+        /* 動態計算當前倍率下不穿幫的真實物理有效焦點區間，根除 zoom=1.0 幽靈累積與反拉死區 */
+        function clampCamToBounds(fx, fy, z) {
+            const dims = getBaseCoverDims(z);
+            const halfX = Math.min(0.5, (0.5 * width) / Math.max(1, dims.drawW));
+            const halfY = Math.min(0.5, (0.5 * height) / Math.max(1, dims.drawH));
+            return {
+                fx: clamp(fx, halfX, 1 - halfX),
+                fy: clamp(fy, halfY, 1 - halfY)
+            };
+        }
 
-            const cosY = Math.cos(camera.yaw);
-            const sinY = Math.sin(camera.yaw);
-            const rx = dx * cosY - dz * sinY;
-            const rz = dx * sinY + dz * cosY;
+        function syncCanvasTouchPolicy() {
+            const canPan = goalCam.zoom > 1.02;
+            canvas.style.touchAction = canPan ? 'none' : 'pan-y';
+            canvas.style.cursor = dragging ? 'grabbing' : (canPan ? 'grab' : 'default');
+        }
 
-            const cosP = Math.cos(camera.pitch);
-            const sinP = Math.sin(camera.pitch);
-            const ry = dy * cosP - rz * sinP;
-            const depth = dy * sinP + rz * cosP;
+        function getImageRect() {
+            const dims = getBaseCoverDims(cam.zoom);
+            const drawW = dims.drawW;
+            const drawH = dims.drawH;
 
-            const fov = 960;
-            const effZoom = camera.zoom * getResponsiveZoomFactor();
-            const camDist = 800 / effZoom;
-            const scale = fov / Math.max(120, camDist + depth);
+            const maxPanX = Math.max(0, (drawW - width) * 0.5);
+            const maxPanY = Math.max(0, (drawH - height) * 0.5);
+            const biasScale = prefersReducedMotion ? 0 : 1;
+
+            const idealLeft = width * 0.5 - cam.fx * drawW + pointerBiasX * biasScale * Math.min(18, maxPanX * 0.16);
+            const idealTop = height * 0.5 - cam.fy * drawH + pointerBiasY * biasScale * Math.min(12, maxPanY * 0.16);
 
             return {
-                x: width * 0.5 + rx * scale,
-                y: height * (width < 520 ? 0.61 : 0.58) + ry * scale,
-                scale,
-                depth
+                x: clamp(idealLeft, width - drawW, 0),
+                y: clamp(idealTop, height - drawH, 0),
+                w: drawW,
+                h: drawH
             };
         }
 
-        function drawPolygon3D(pts, fill, stroke, lineWidth) {
-            ctx.beginPath();
-            pts.forEach((p, idx) => {
-                const pr = project(p[0], p[1], p[2]);
-                if (idx === 0) ctx.moveTo(pr.x, pr.y);
-                else ctx.lineTo(pr.x, pr.y);
-            });
-            ctx.closePath();
-            if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-            if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth || 1; ctx.stroke(); }
+        function uvToScreen(rect, u, v) {
+            return { x: rect.x + u * rect.w, y: rect.y + v * rect.h };
         }
 
-        function drawCelestialVortex(t, atm) {
-            // 左上巨型飛碟狀星雲漏斗（呼應 page-Fullpic.jpg）
-            const drawVortex = (cx, cy, rw, rh, stemH, rot) => {
+        /* 迷幻時序光影 + page-Fullpic.jpg 宇宙星雲漏斗融合 + 世界座標星辰 */
+        function drawAtmosphereOverlay(rect, t, atm) {
+            // 1. 深邃普魯士藍夜色與冷暖層次 (multiply 保留原畫筆觸與暗部細節，絕不變灰霧)
+            if (atm.multiplyAlpha > 0.01) {
                 ctx.save();
-                ctx.translate(cx, cy);
-                ctx.rotate(rot);
-                ctx.globalAlpha = 0.24 + atm.starAlpha * 0.26;
-
-                // 漏斗柱影
-                const stemGrad = ctx.createLinearGradient(0, 0, 0, stemH);
-                stemGrad.addColorStop(0, atm.vortexTint);
-                stemGrad.addColorStop(1, 'rgba(0,0,0,0)');
-                ctx.fillStyle = stemGrad;
-                ctx.beginPath();
-                ctx.moveTo(-rw * 0.34, 0);
-                ctx.quadraticCurveTo(-rw * 0.14, stemH * 0.55, -rw * 0.05, stemH);
-                ctx.lineTo(rw * 0.05, stemH);
-                ctx.quadraticCurveTo(rw * 0.14, stemH * 0.55, rw * 0.34, 0);
-                ctx.closePath();
-                ctx.fill();
-
-                // 同心旋環
-                for (let i = 0; i < 4; i += 1) {
-                    const k = 1 - i * 0.21;
-                    const pulse = Math.sin(t * 0.6 + i) * 0.04;
-                    ctx.strokeStyle = i % 2 === 0 ? 'rgba(244, 240, 230, 0.55)' : atm.vortexTint;
-                    ctx.lineWidth = 1.6 - i * 0.2;
-                    ctx.beginPath();
-                    ctx.ellipse(0, i * 2.5, rw * (k + pulse), rh * k, 0, 0, Math.PI * 2);
-                    ctx.stroke();
-                }
+                ctx.globalCompositeOperation = 'multiply';
+                ctx.globalAlpha = atm.multiplyAlpha;
+                const mg = ctx.createLinearGradient(0, rect.y, 0, rect.y + rect.h);
+                mg.addColorStop(0, atm.skyTint);
+                mg.addColorStop(0.45, atm.skyTint);
+                mg.addColorStop(1, atm.groundTint);
+                ctx.fillStyle = mg;
+                ctx.fillRect(0, 0, width, height);
                 ctx.restore();
-            };
+            }
 
-            const shift = camera.yaw * 36;
-            drawVortex(width * 0.11 + shift * 0.4, height * 0.13, Math.min(130, width * 0.12), Math.min(28, height * 0.05), height * 0.22, -0.14);
-            drawVortex(width * 0.87 + shift * 0.3, height * 0.17, Math.min(96, width * 0.095), Math.min(21, height * 0.04), height * 0.19, 0.12);
-        }
+            // 2. 不支援 ctx.filter 的行動瀏覽器明暗保底層
+            if (atm.brightness < 0.96) {
+                ctx.save();
+                ctx.globalAlpha = clamp((1 - atm.brightness) * 0.45, 0, 0.24);
+                ctx.fillStyle = '#040B14';
+                ctx.fillRect(0, 0, width, height);
+                ctx.restore();
+            }
 
-        function drawSky(t, atm) {
-            const grad = ctx.createLinearGradient(0, 0, 0, height * 0.7);
-            grad.addColorStop(0, atm.skyTop);
-            grad.addColorStop(0.52, atm.skyMid);
-            grad.addColorStop(1, atm.skyLow);
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, width, height);
+            // 3. 18:20 赤陶黃昏：沿真實繪畫地平線 (v ≈ 0.34) 綻放赤陶金與迷幻洋紅晚霞
+            if (atm.duskGlow > 0.02) {
+                const hy = rect.y + 0.34 * rect.h;
+                ctx.save();
+                ctx.globalCompositeOperation = 'screen';
+                ctx.globalAlpha = atm.duskGlow * 0.52;
+                const dg = ctx.createRadialGradient(
+                    rect.x + 0.48 * rect.w, hy, rect.w * 0.04,
+                    rect.x + 0.48 * rect.w, hy, rect.w * 0.56
+                );
+                dg.addColorStop(0, 'rgba(255, 174, 108, 0.85)');
+                dg.addColorStop(0.42, 'rgba(244, 93, 28, 0.45)');
+                dg.addColorStop(0.74, 'rgba(200, 62, 107, 0.22)');
+                dg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = dg;
+                ctx.fillRect(0, 0, width, height);
+                ctx.restore();
+            }
 
-            // 銀河星雲帶與迷幻紫紅光暈
-            ctx.save();
-            ctx.globalAlpha = 0.22 + atm.starAlpha * 0.34;
-            ctx.translate(width * 0.52, height * 0.21);
-            ctx.rotate(-0.18);
-            const mw = ctx.createRadialGradient(0, 0, 12, 0, 0, width * 0.55);
-            mw.addColorStop(0, 'rgba(208, 238, 234, 0.48)');
-            mw.addColorStop(0.38, 'rgba(200, 62, 107, 0.16)');
-            mw.addColorStop(0.68, 'rgba(110, 168, 178, 0.16)');
-            mw.addColorStop(1, 'rgba(0, 0, 0, 0)');
-            ctx.fillStyle = mw;
-            ctx.scale(1.65, 0.30);
-            ctx.beginPath();
-            ctx.arc(0, 0, width * 0.42, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-
-            if (atm.starAlpha > 0.08) {
-                stars.forEach((s) => {
-                    const twinkle = 0.45 + 0.55 * Math.sin(t * 2.1 + s.phase);
-                    ctx.fillStyle = 'rgba(244, 240, 230, ' + (atm.starAlpha * (0.28 + twinkle * 0.72)) + ')';
+            // 4. 星夜融合 page-Fullpic.jpg 的超現實銀河星雲與天際漏斗
+            if (atm.cosmicAlpha > 0.05) {
+                if (cosmicReady) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'screen';
+                    ctx.globalAlpha = atm.cosmicAlpha * 0.62;
+                    const skyH = 0.35 * rect.h;
                     ctx.beginPath();
-                    ctx.arc(s.u * width, s.v * height, s.r, 0, Math.PI * 2);
+                    ctx.rect(rect.x, rect.y, rect.w, skyH);
+                    ctx.clip();
+                    ctx.drawImage(
+                        cosmicImg,
+                        0, 0, cosmicImg.naturalWidth || 1920, Math.round((cosmicImg.naturalHeight || 4157) * 0.36),
+                        rect.x, rect.y, rect.w, skyH * 1.12
+                    );
+                    ctx.restore();
+                }
+
+                // 世界視差錨定星辰（隨鏡頭平移縮放，且嚴格避開山峰與眼球）
+                ctx.save();
+                stars.forEach((s) => {
+                    const tw = prefersReducedMotion ? 0.75 : (0.38 + 0.62 * Math.sin(t * 1.85 + s.phase));
+                    const pt = uvToScreen(rect, s.u, s.v);
+                    if (pt.x < -4 || pt.x > width + 4 || pt.y < -4 || pt.y > height + 4) return;
+                    ctx.fillStyle = 'rgba(244, 240, 230, ' + (atm.cosmicAlpha * (0.24 + tw * 0.72)) + ')';
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, s.r * Math.sqrt(cam.zoom), 0, Math.PI * 2);
                     ctx.fill();
                 });
-            }
-
-            drawCelestialVortex(t, atm);
-
-            // 雙層遠山油畫剪影
-            const parallax = camera.yaw * 78;
-            ctx.fillStyle = atm.hillMid;
-            ctx.globalAlpha = 0.34;
-            ctx.beginPath();
-            ctx.moveTo(0, height * 0.65);
-            for (let x = -60; x <= width + 60; x += 42) {
-                const ridge = Math.sin((x + parallax * 0.6) * 0.007) * 40 + Math.cos((x + parallax * 0.6) * 0.014) * 20;
-                ctx.lineTo(x, height * 0.40 + ridge);
-            }
-            ctx.lineTo(width, height * 0.76);
-            ctx.lineTo(0, height * 0.76);
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.fillStyle = atm.hillShadow;
-            ctx.globalAlpha = 0.56;
-            ctx.beginPath();
-            ctx.moveTo(0, height * 0.68);
-            for (let x = -60; x <= width + 60; x += 46) {
-                const ridge = Math.sin((x + parallax) * 0.0085 + 1.2) * 32 + Math.cos((x + parallax) * 0.019) * 16;
-                ctx.lineTo(x, height * 0.46 + ridge);
-            }
-            ctx.lineTo(width, height * 0.76);
-            ctx.lineTo(0, height * 0.76);
-            ctx.closePath();
-            ctx.fill();
-            ctx.globalAlpha = 1;
-        }
-
-        function drawFloatingEyes(t, atm, hasLive) {
-            floatingEyes.forEach((eye) => {
-                const bobY = Math.sin(t * 0.9 + eye.phase) * 9;
-                const pr = project(eye.x, eye.y + bobY, eye.z);
-                if (pr.scale <= 0) return;
-                const rx = 25 * eye.s * pr.scale;
-                const ry = 13.5 * eye.s * pr.scale;
-
-                ctx.save();
-                ctx.translate(pr.x, pr.y);
-                ctx.globalAlpha = 0.80 + atm.starAlpha * 0.16;
-
-                const aura = ctx.createRadialGradient(0, 0, ry * 0.3, 0, 0, rx * 2.1);
-                aura.addColorStop(0, hasLive ? 'rgba(110, 198, 202, 0.32)' : 'rgba(110, 198, 202, 0.2)');
-                aura.addColorStop(0.6, 'rgba(200, 62, 107, 0.08)');
-                aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                ctx.fillStyle = aura;
-                ctx.beginPath();
-                ctx.arc(0, 0, rx * 2.1, 0, Math.PI * 2);
-                ctx.fill();
-
-                // 杏仁眼輪廓
-                ctx.beginPath();
-                ctx.moveTo(-rx, 0);
-                ctx.quadraticCurveTo(0, -ry * 1.6, rx, 0);
-                ctx.quadraticCurveTo(0, ry * 1.6, -rx, 0);
-                ctx.closePath();
-                ctx.fillStyle = '#EFE9DC';
-                ctx.fill();
-                ctx.strokeStyle = 'rgba(200, 169, 126, 0.72)';
-                ctx.lineWidth = Math.max(0.8, pr.scale * 1.25);
-                ctx.stroke();
-
-                // 翡翠綠虹膜隨音場脈動
-                const pulse = hasLive ? 1 + 0.08 * Math.sin(t * 4.2 + eye.phase) : 1;
-                const gx = clamp(-camera.yaw * 7, -rx * 0.22, rx * 0.22);
-                const irisR = ry * 0.68 * pulse;
-                ctx.fillStyle = '#2B6E58';
-                ctx.beginPath();
-                ctx.arc(gx, 0, irisR, 0, Math.PI * 2);
-                ctx.fill();
-
-                ctx.fillStyle = '#0D1814';
-                ctx.beginPath();
-                ctx.arc(gx, 0, irisR * 0.44, 0, Math.PI * 2);
-                ctx.fill();
-
-                ctx.fillStyle = '#FFFFFF';
-                ctx.beginPath();
-                ctx.arc(gx - irisR * 0.26, -irisR * 0.28, irisR * 0.2, 0, Math.PI * 2);
-                ctx.fill();
-
-                // 水青色淚珠
-                const dropCycle = (t * 0.45 + eye.phase) % 1;
-                const dropLen = ry * (0.95 + Math.sin(dropCycle * Math.PI) * 0.75);
-                const tearGrad = ctx.createLinearGradient(0, ry * 0.4, 0, ry * 0.4 + dropLen);
-                tearGrad.addColorStop(0, 'rgba(110, 198, 202, 0.94)');
-                tearGrad.addColorStop(1, 'rgba(220, 248, 250, 0.78)');
-                ctx.fillStyle = tearGrad;
-                ctx.beginPath();
-                ctx.moveTo(0, ry * 0.36);
-                ctx.quadraticCurveTo(rx * 0.14, ry * 0.4 + dropLen * 0.74, 0, ry * 0.46 + dropLen);
-                ctx.quadraticCurveTo(-rx * 0.14, ry * 0.4 + dropLen * 0.74, 0, ry * 0.36);
-                ctx.fill();
-
                 ctx.restore();
-            });
+            }
         }
 
-        function drawTerrain(t, atm) {
-            const islandDeep = islandPts.map((p) => [p[0], 38, p[2]]);
-            for (let i = 0; i < islandPts.length; i += 1) {
-                const next = (i + 1) % islandPts.length;
-                drawPolygon3D(
-                    [islandPts[i], islandPts[next], islandDeep[next], islandDeep[i]],
-                    i % 2 === 0 ? '#111913' : '#18241A',
-                    'rgba(200,169,126,0.08)',
-                    0.8
-                );
-            }
-
-            // 有機起伏油畫島面 (三層等高色階)
-            drawPolygon3D(islandPts, atm.hillShadow, 'rgba(200,169,126,0.32)', 1.2);
-            drawPolygon3D(ridgeInnerPts, atm.hillMid, 'rgba(200,169,126,0.14)', 0.9);
-            const sunlitPts = ridgeInnerPts.map((p) => [p[0] * 0.72 + 18, -3, p[2] * 0.68 - 10]);
-            drawPolygon3D(sunlitPts, atm.hillTop, null, 0);
-
-            // 羊皮紙石板小徑
-            const paths = [
-                [[-205, -2.5, -105], [-115, -2.5, 125]],
-                [[215, -2.5, -80], [130, -2.5, 135]],
-                [[-115, -2.5, 125], [130, -2.5, 135]],
-                [[-115, -2.5, 125], [-40, -2.5, 15]],
-                [[130, -2.5, 135], [55, -2.5, 10]]
-            ];
+        /* 陽明山流動山嵐薄霧：單一連續正模數週期 [-rw, 1+rw]，絕不瞬移跳格 */
+        function drawMist(rect, t, atm) {
             ctx.save();
-            ctx.strokeStyle = 'rgba(226, 208, 172, 0.34)';
-            ctx.lineCap = 'round';
-            paths.forEach((seg) => {
-                const a = project(seg[0][0], seg[0][1], seg[0][2]);
-                const b = project(seg[1][0], seg[1][1], seg[1][2]);
-                ctx.lineWidth = Math.max(4, 11 * ((a.scale + b.scale) * 0.5));
+            const animT = prefersReducedMotion ? 0 : t;
+            mistBands.forEach((m, idx) => {
+                const span = 1 + m.rw * 2;
+                const u = (((m.u + animT * m.speed + idx * 0.27) % span) + span) % span - m.rw;
+                const v = m.v + Math.sin(animT * 0.24 + idx) * 0.006;
+                const p = uvToScreen(rect, u, v);
+                const rw = m.rw * rect.w;
+                const rh = m.rh * rect.h;
+                const grad = ctx.createRadialGradient(p.x, p.y, rw * 0.08, p.x, p.y, rw);
+                grad.addColorStop(0, 'rgba(232, 240, 235, ' + (m.alpha * atm.mistAlpha) + ')');
+                grad.addColorStop(0.55, 'rgba(182, 212, 208, ' + (m.alpha * atm.mistAlpha * 0.42) + ')');
+                grad.addColorStop(1, 'rgba(182, 212, 208, 0)');
+                ctx.fillStyle = grad;
                 ctx.beginPath();
-                ctx.moveTo(a.x, a.y);
-                ctx.lineTo(b.x, b.y);
-                ctx.stroke();
+                ctx.ellipse(p.x, p.y, rw, rh, 0, 0, Math.PI * 2);
+                ctx.fill();
             });
             ctx.restore();
-
-            // 中央綠洲湖泊
-            const lakePts = [];
-            for (let i = 0; i < 28; i += 1) {
-                const ang = (i / 28) * Math.PI * 2;
-                const wav = 1 + 0.06 * Math.sin(ang * 3 + 0.4);
-                lakePts.push([Math.cos(ang) * 120 * wav + 4, -3.2, Math.sin(ang) * 70 * wav - 18]);
-            }
-            drawPolygon3D(lakePts, atm.water, 'rgba(200, 169, 126, 0.4)', 1.4);
-
-            // 湖心波紋
-            const centerPr = project(4, -3.5, -18);
-            for (let w = 0; w < 2; w += 1) {
-                const wavePhase = (t * 0.5 + w * 0.5) % 1;
-                ctx.save();
-                ctx.strokeStyle = 'rgba(198, 236, 232, ' + (0.32 * (1 - wavePhase)) + ')';
-                ctx.lineWidth = 1.3;
-                ctx.beginPath();
-                ctx.ellipse(centerPr.x, centerPr.y, (30 + wavePhase * 76) * centerPr.scale, (14 + wavePhase * 38) * centerPr.scale, 0, 0, Math.PI * 2);
-                ctx.stroke();
-                ctx.restore();
-            }
         }
 
-        function drawRomanAqueduct(wx, wz, spanCount) {
-            const wUnit = 22;
-            const hArch = 48;
-            const baseMid = project(wx, 0, wz);
-            const s = baseMid.scale;
-
+        /* 四顆流淚之眼精準像素對位的玻璃折射微光 */
+        function drawTearHighlights(rect, t, hasLive) {
             ctx.save();
-            // de Chirico 式斜長夕陽暗影
-            ctx.fillStyle = 'rgba(7, 12, 10, 0.34)';
-            ctx.beginPath();
-            ctx.moveTo(baseMid.x - (spanCount * wUnit * s) / 2, baseMid.y);
-            ctx.lineTo(baseMid.x + (spanCount * wUnit * s) / 2, baseMid.y);
-            ctx.lineTo(baseMid.x + (spanCount * wUnit * s) / 2 + 26 * s, baseMid.y + 12 * s);
-            ctx.lineTo(baseMid.x - (spanCount * wUnit * s) / 2 + 26 * s, baseMid.y + 12 * s);
-            ctx.closePath();
-            ctx.fill();
+            PAINTED_TEARS.forEach((tr) => {
+                const top = uvToScreen(rect, tr.u, tr.v);
+                const cycle = prefersReducedMotion ? 0.55 : ((t * (hasLive ? 0.46 : 0.26) + tr.phase) % 1);
+                const dropY = top.y + tr.len * rect.h * cycle;
+                const alpha = Math.sin(cycle * Math.PI) * 0.82;
+                const r = Math.max(2.0, 0.0038 * rect.w);
 
-            const totalW = spanCount * wUnit * s;
-            const startX = baseMid.x - totalW * 0.5;
-            const topY = baseMid.y - hArch * s;
-
-            // 石拱門主體：挖出真正的半圓拱洞
-            ctx.beginPath();
-            ctx.rect(startX, topY, totalW, hArch * s);
-            for (let i = 0; i < spanCount; i += 1) {
-                const cx = startX + (i + 0.5) * wUnit * s;
-                const holeR = wUnit * 0.31 * s;
-                const holeTop = baseMid.y - hArch * 0.42 * s;
-                ctx.moveTo(cx + holeR, baseMid.y);
-                ctx.lineTo(cx + holeR, holeTop);
-                ctx.arc(cx, holeTop, holeR, 0, Math.PI, true);
-                ctx.lineTo(cx - holeR, baseMid.y);
-                ctx.closePath();
-            }
-            ctx.fillStyle = '#C4B69C';
-            ctx.fill('evenodd');
-            ctx.strokeStyle = 'rgba(40, 32, 22, 0.48)';
-            ctx.lineWidth = Math.max(0.8, s * 1.1);
-            ctx.stroke();
-
-            // 頂部石簷飾條
-            ctx.fillStyle = '#DED1B8';
-            ctx.fillRect(startX - 3 * s, topY - 4 * s, totalW + 6 * s, 5 * s);
-            ctx.restore();
-        }
-
-        function drawSubmergedVinyl(t) {
-            const c = project(4, -30, -18);
-            const rOuter = 58 * c.scale;
-
-            // 湖中巨型沉水 33⅓ RPM 黑膠
-            ctx.save();
-            ctx.translate(c.x, c.y);
-            ctx.beginPath();
-            ctx.rect(-rOuter * 1.35, -rOuter * 1.35, rOuter * 2.7, rOuter * 1.54);
-            ctx.clip();
-
-            ctx.fillStyle = '#0C0F10';
-            ctx.beginPath();
-            ctx.arc(0, 0, rOuter, 0, Math.PI * 2);
-            ctx.fill();
-
-            // 雙扇形銀白金屬高光 (Conical Specular Sheen)
-            const sheenAng = -0.7 + camera.yaw * 0.65 + Math.sin(t * 0.3) * 0.08;
-            ctx.fillStyle = 'rgba(218, 236, 240, 0.16)';
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.arc(0, 0, rOuter, sheenAng, sheenAng + 0.42);
-            ctx.closePath();
-            ctx.fill();
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.arc(0, 0, rOuter, sheenAng + Math.PI, sheenAng + Math.PI + 0.42);
-            ctx.closePath();
-            ctx.fill();
-
-            // 細密音軌反光
-            ctx.strokeStyle = 'rgba(210, 228, 232, 0.2)';
-            ctx.lineWidth = 0.9;
-            for (let g = 0.38; g <= 0.96; g += 0.085) {
-                ctx.beginPath();
-                ctx.arc(0, 0, rOuter * g, sheenAng - 0.1, sheenAng + 0.85);
-                ctx.stroke();
-            }
-
-            // 赤陶橘中心圓標
-            ctx.fillStyle = '#D85627';
-            ctx.beginPath();
-            ctx.arc(0, 0, rOuter * 0.33, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(244,240,230,0.65)';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.arc(0, 0, rOuter * 0.24, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.fillStyle = '#0C0F10';
-            ctx.beginPath();
-            ctx.arc(0, 0, rOuter * 0.075, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.restore();
-
-            // 入水處白色浪花泡沫線
-            const waterY = c.y + rOuter * 0.19;
-            ctx.save();
-            ctx.strokeStyle = 'rgba(225, 244, 245, 0.65)';
-            ctx.lineWidth = Math.max(1.2, 1.8 * c.scale);
-            ctx.beginPath();
-            for (let dx = -rOuter * 1.1; dx <= rOuter * 1.1; dx += 6) {
-                const wave = Math.sin(dx * 0.18 + t * 2.8) * 1.8 * c.scale;
-                if (dx === -rOuter * 1.1) ctx.moveTo(c.x + dx, waterY + wave);
-                else ctx.lineTo(c.x + dx, waterY + wave);
-            }
-            ctx.stroke();
-            ctx.restore();
-
-            // 佇立黑膠旁的古希臘大理石雕像剪影
-            const stBase = project(52, -3, -10);
-            const ss = stBase.scale;
-            ctx.save();
-            ctx.translate(stBase.x, stBase.y);
-            ctx.fillStyle = '#E6DECC';
-            ctx.fillRect(-5 * ss, -6 * ss, 10 * ss, 6 * ss); // 基座
-            ctx.beginPath();
-            ctx.moveTo(-4 * ss, -6 * ss);
-            ctx.lineTo(-3.2 * ss, -26 * ss);
-            ctx.lineTo(-1.2 * ss, -34 * ss);
-            ctx.arc(0, -37 * ss, 3 * ss, Math.PI, 0, false);
-            ctx.lineTo(3.2 * ss, -24 * ss);
-            ctx.lineTo(4.2 * ss, -6 * ss);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-
-            // 真正的透空古羅馬水道橋
-            drawRomanAqueduct(-72, -46, 3);
-            drawRomanAqueduct(86, 12, 2);
-        }
-
-        function drawCypress(tree, atm) {
-            const base = project(tree.x, -1, tree.z);
-            const s = base.scale;
-            const h = tree.h * s;
-            const w = tree.w * s;
-            ctx.save();
-            ctx.strokeStyle = '#31261B';
-            ctx.lineWidth = Math.max(1.2, 2.6 * s);
-            ctx.beginPath();
-            ctx.moveTo(base.x, base.y);
-            ctx.lineTo(base.x, base.y - h * 0.28);
-            ctx.stroke();
-
-            // 火焰狀地中海絲柏尖頂
-            ctx.fillStyle = atm.starAlpha > 0.6 ? '#172E22' : '#2E4C24';
-            ctx.beginPath();
-            ctx.moveTo(base.x, base.y - h);
-            ctx.bezierCurveTo(base.x + w, base.y - h * 0.62, base.x + w * 1.1, base.y - h * 0.22, base.x, base.y - h * 0.14);
-            ctx.bezierCurveTo(base.x - w * 1.1, base.y - h * 0.22, base.x - w, base.y - h * 0.62, base.x, base.y - h);
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.fillStyle = atm.starAlpha > 0.6 ? '#244533' : '#4E7033';
-            ctx.beginPath();
-            ctx.moveTo(base.x - w * 0.1, base.y - h * 0.96);
-            ctx.bezierCurveTo(base.x - w * 0.72, base.y - h * 0.6, base.x - w * 0.75, base.y - h * 0.28, base.x - w * 0.05, base.y - h * 0.22);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-        }
-
-        function drawCymaticRings(cx, cy, rBase, colorHex, t, speed) {
-            for (let k = 0; k < 4; k += 1) {
-                const phase = (t * speed + k * 0.25) % 1;
-                const rx = rBase * (1.02 + phase * 0.95);
-                const ry = rx * 0.56;
-                ctx.save();
-                ctx.strokeStyle = rgba(colorHex, (1 - phase) * 0.65);
-                ctx.lineWidth = 2.1 - phase * 1.1;
-                ctx.beginPath();
-                const steps = 40;
-                for (let i = 0; i <= steps; i += 1) {
-                    const ang = (i / steps) * Math.PI * 2;
-                    const osc = k === 0 ? Math.sin(ang * 12 + t * 8) * 2.6 : 0;
-                    const px = cx + Math.cos(ang) * (rx + osc);
-                    const py = cy + Math.sin(ang) * (ry + osc * 0.5);
-                    if (i === 0) ctx.moveTo(px, py);
-                    else ctx.lineTo(px, py);
-                }
-                ctx.closePath();
-                ctx.stroke();
-                ctx.restore();
-            }
-        }
-
-        function drawDualBeams(cx, cy, r, colorA, colorB, t, alpha) {
-            const swayA = Math.sin(t * 0.9) * 0.18;
-            const swayB = Math.cos(t * 0.75) * 0.18;
-            const drawOne = (color, angle) => {
-                ctx.save();
-                ctx.translate(cx, cy);
-                ctx.rotate(angle);
-                const g = ctx.createLinearGradient(0, 0, 0, -r * 2.6);
-                g.addColorStop(0, rgba(color, alpha));
-                g.addColorStop(1, rgba(color, 0));
+                const g = ctx.createRadialGradient(top.x, dropY, 0.5, top.x, dropY, r * 3.0);
+                g.addColorStop(0, 'rgba(238, 253, 255, ' + alpha + ')');
+                g.addColorStop(0.45, 'rgba(110, 198, 202, ' + (alpha * 0.46) + ')');
+                g.addColorStop(1, 'rgba(110, 198, 202, 0)');
                 ctx.fillStyle = g;
                 ctx.beginPath();
-                ctx.moveTo(-r * 0.34, 0);
-                ctx.lineTo(-r * 0.92, -r * 2.6);
-                ctx.lineTo(r * 0.92, -r * 2.6);
-                ctx.lineTo(r * 0.34, 0);
-                ctx.closePath();
+                ctx.arc(top.x, dropY, r * 3.0, 0, Math.PI * 2);
                 ctx.fill();
-                ctx.restore();
-            };
-            drawOne(colorA, swayA - 0.14);
-            drawOne(colorB, swayB + 0.14);
-        }
-
-        function drawGrowthStage(t, atm, isLive) {
-            const x = -205;
-            const z = -105;
-            const base = project(x, 0, z);
-            const r = 60 * base.scale;
-
-            const ringPts = [];
-            for (let i = 0; i < 20; i += 1) {
-                const a = (i / 20) * Math.PI * 2;
-                ringPts.push([x + Math.cos(a) * 62, -6, z + Math.sin(a) * 52]);
-            }
-            drawPolygon3D(ringPts, '#22332D', isLive ? '#8AB8A8' : 'rgba(200,169,126,0.45)', isLive ? 2 : 1.2);
-
-            if (isLive) {
-                drawCymaticRings(base.x, base.y - 2 * base.scale, r, '#8AB8A8', t, 0.55);
-            }
-
-            const topPt = project(x, -64, z);
-            ctx.save();
-            const domeGrad = ctx.createRadialGradient(topPt.x, topPt.y + r * 0.25, r * 0.1, base.x, base.y - r * 0.3, r * 1.15);
-            if (isLive) {
-                domeGrad.addColorStop(0, 'rgba(182, 236, 218, 0.88)');
-                domeGrad.addColorStop(0.55, 'rgba(62, 123, 107, 0.55)');
-                domeGrad.addColorStop(1, 'rgba(20, 42, 36, 0.68)');
-            } else {
-                domeGrad.addColorStop(0, 'rgba(138, 184, 168, 0.35)');
-                domeGrad.addColorStop(1, 'rgba(20, 36, 32, 0.65)');
-            }
-            ctx.fillStyle = domeGrad;
-            ctx.beginPath();
-            ctx.arc(base.x, base.y - 10 * base.scale, r * 0.94, Math.PI, 0, false);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = '#141B19';
-            ctx.lineWidth = Math.max(1.2, 2.2 * base.scale);
-            ctx.stroke();
-
-            [-0.65, -0.32, 0, 0.32, 0.65].forEach((k) => {
-                ctx.beginPath();
-                ctx.moveTo(base.x + k * r * 0.92, base.y - 10 * base.scale);
-                ctx.quadraticCurveTo(base.x + k * r * 0.55, topPt.y - 6 * base.scale, base.x, topPt.y - 2 * base.scale);
-                ctx.strokeStyle = isLive ? 'rgba(220,245,235,0.58)' : 'rgba(20,27,25,0.75)';
-                ctx.lineWidth = 1.2;
-                ctx.stroke();
             });
             ctx.restore();
-
-            if (isLive && atm.lampGlow > 0.25) {
-                drawDualBeams(base.x, base.y - 22 * base.scale, r, '#8AB8A8', '#6EC6CA', t, 0.34 * atm.lampGlow);
-            }
         }
 
-        function drawVoyageStage(t, atm, isLive) {
-            const x = 215;
-            const z = -80;
-            const base = project(x, 0, z);
-            const r = 58 * base.scale;
+        /* 沉水黑膠透視橢圓金屬旋轉高光（附吃水線與前景希臘雕像 evenodd 遮罩，零溢出零穿透） */
+        function drawVinylSheen(rect, t, hasLive) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            const animT = prefersReducedMotion ? 0.4 : t;
 
-            const ringPts = [];
-            for (let i = 0; i < 20; i += 1) {
-                const a = (i / 20) * Math.PI * 2;
-                ringPts.push([x + Math.cos(a) * 62, -6, z + Math.sin(a) * 52]);
-            }
-            drawPolygon3D(ringPts, '#2D1E18', isLive ? '#F45D1C' : 'rgba(200,169,126,0.45)', isLive ? 2 : 1.2);
+            PAINTED_VINYLS.forEach((v, idx) => {
+                const c = uvToScreen(rect, v.u, v.v);
+                const r = v.rFrac * rect.w;
+                const waterY = rect.y + v.clipAboveV * rect.h;
+
+                ctx.save();
+                ctx.beginPath();
+                // 吃水線以上允許繪製區
+                ctx.rect(rect.x, rect.y, rect.w, Math.max(0, waterY - rect.y));
+                // 挖除前景希臘大理石女神雕像遮罩區 (evenodd 反向減集)
+                if (v.statueBox) {
+                    const sx0 = rect.x + v.statueBox[0] * rect.w;
+                    const sy0 = rect.y + v.statueBox[1] * rect.h;
+                    const sx1 = rect.x + v.statueBox[2] * rect.w;
+                    const sy1 = rect.y + v.statueBox[3] * rect.h;
+                    ctx.rect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+                }
+                ctx.clip('evenodd');
+
+                ctx.translate(c.x, c.y);
+                ctx.rotate(v.tilt);
+                ctx.scale(v.scaleX, 1);
+
+                const ang = animT * (hasLive ? v.speed * 1.55 : v.speed * 0.6) + idx * 1.25;
+                const rg = ctx.createRadialGradient(0, 0, r * 0.28, 0, 0, r);
+                rg.addColorStop(0, 'rgba(220, 238, 240, 0)');
+                rg.addColorStop(0.45, 'rgba(224, 242, 245, 0.16)');
+                rg.addColorStop(0.92, 'rgba(224, 242, 245, 0.11)');
+                rg.addColorStop(1, 'rgba(224, 242, 245, 0)');
+                ctx.fillStyle = rg;
+
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, r, ang, ang + 0.36);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, r, ang + Math.PI, ang + Math.PI + 0.30);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.restore();
+            });
+            ctx.restore();
+        }
+
+        /* 真實海灣水域微細波紋（已移除原誤落於黑膠溝槽之點位） */
+        function drawLakeRipples(rect, t, atm) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            const animT = prefersReducedMotion ? 0.5 : t;
+            const patches = [
+                { u: 0.155, v: 0.695, w: 0.058 },
+                { u: 0.285, v: 0.722, w: 0.078 },
+                { u: 0.345, v: 0.790, w: 0.064 },
+                { u: 0.485, v: 0.445, w: 0.060 }
+            ];
+            patches.forEach((p, idx) => {
+                const base = uvToScreen(rect, p.u, p.v);
+                for (let k = 0; k < 4; k += 1) {
+                    const shim = 0.24 + 0.76 * Math.abs(Math.sin(animT * 1.1 + idx * 1.7 + k * 0.9));
+                    const lx = base.x + (k - 1.5) * 13 * (rect.w / 1440);
+                    const ly = base.y + k * 4.5 * (rect.h / 810);
+                    const lw = p.w * rect.w * (0.44 + k * 0.14);
+                    ctx.strokeStyle = atm.cosmicAlpha > 0.5
+                        ? 'rgba(182, 232, 238, ' + (0.25 * shim) + ')'
+                        : 'rgba(255, 232, 186, ' + (0.28 * shim) + ')';
+                    ctx.lineWidth = 1.15;
+                    ctx.beginPath();
+                    ctx.moveTo(lx - lw * 0.5, ly);
+                    ctx.lineTo(lx + lw * 0.5, ly);
+                    ctx.stroke();
+                }
+            });
+            ctx.restore();
+        }
+
+        /* LIVE 舞台分離水面同心音浪環 (groundUV) 與天際雙色光束 (beamUV) */
+        function drawStageEffects(rect, landmark, colorA, colorB, t, atm, isLive) {
+            const gPt = uvToScreen(rect, landmark.groundUV[0], landmark.groundUV[1]);
+            const bPt = uvToScreen(rect, landmark.beamUV[0], landmark.beamUV[1]);
+            const s = rect.w / 1440;
+            const animT = prefersReducedMotion ? 0.35 : t;
 
             if (isLive) {
-                drawCymaticRings(base.x, base.y - 2 * base.scale, r, '#F45D1C', t, 0.72);
+                // 水面／地面水平透視擴散音浪環
+                const ringCount = prefersReducedMotion ? 2 : 3;
+                for (let k = 0; k < ringCount; k += 1) {
+                    const phase = prefersReducedMotion ? (0.3 + k * 0.35) : ((animT * 0.48 + k * 0.33) % 1);
+                    const rx = (26 + phase * 74) * s;
+                    const ry = rx * 0.28;
+                    ctx.save();
+                    ctx.strokeStyle = rgba(colorA, (1 - phase) * 0.62);
+                    ctx.lineWidth = Math.max(1.1, 2.0 * (1 - phase * 0.5));
+                    ctx.beginPath();
+                    ctx.ellipse(gPt.x, gPt.y, rx, ry, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 舞台頂端向天際搖擺的雙色迷幻光束
+                if (atm.lampGlow > 0.16) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'screen';
+                    const swayA = Math.sin(animT * 0.68) * 0.15 - 0.12;
+                    const swayB = Math.cos(animT * 0.60) * 0.15 + 0.12;
+                    const beam = (col, ang) => {
+                        ctx.save();
+                        ctx.translate(bPt.x, bPt.y);
+                        ctx.rotate(ang);
+                        const bh = 220 * s;
+                        const g = ctx.createLinearGradient(0, 0, 0, -bh);
+                        g.addColorStop(0, rgba(col, 0.34 * atm.lampGlow));
+                        g.addColorStop(0.55, rgba(col, 0.11 * atm.lampGlow));
+                        g.addColorStop(1, rgba(col, 0));
+                        ctx.fillStyle = g;
+                        ctx.beginPath();
+                        ctx.moveTo(-14 * s, 0);
+                        ctx.lineTo(-58 * s, -bh);
+                        ctx.lineTo(58 * s, -bh);
+                        ctx.lineTo(14 * s, 0);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.restore();
+                    };
+                    beam(colorA, swayA);
+                    beam(colorB, swayB);
+                    ctx.restore();
+                }
             }
 
-            const vinylCenter = project(x, -44, z - 8);
-            const vr = 50 * vinylCenter.scale;
+            // 地標微暖定位呼吸光暈
             ctx.save();
-            ctx.translate(vinylCenter.x, vinylCenter.y);
-            ctx.fillStyle = '#0F1112';
+            const haloR = (isLive ? 20 : 12) * s;
+            const hg = ctx.createRadialGradient(bPt.x, bPt.y, 1, bPt.x, bPt.y, haloR);
+            hg.addColorStop(0, rgba(colorA, isLive ? 0.58 : 0.28));
+            hg.addColorStop(1, rgba(colorA, 0));
+            ctx.fillStyle = hg;
             ctx.beginPath();
-            ctx.arc(0, 0, vr, Math.PI, 0, false);
-            ctx.lineTo(vr, 32 * vinylCenter.scale);
-            ctx.lineTo(-vr, 32 * vinylCenter.scale);
-            ctx.closePath();
+            ctx.arc(bPt.x, bPt.y, haloR, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = isLive ? '#F45D1C' : '#5E4638';
-            ctx.lineWidth = Math.max(1.5, 2.5 * vinylCenter.scale);
-            ctx.stroke();
+            ctx.restore();
+        }
 
-            ctx.rotate(t * (isLive ? 2.1 : 0.35));
-            ctx.fillStyle = isLive ? '#F45D1C' : '#9C4B2C';
+        /* 沿真實陸地草坡土徑自然蛇行的排隊人潮 */
+        function drawWindingQueue(rect, landmark, queue, accentHex, t, atm) {
+            const pts = landmark.queuePath;
+            if (!pts || pts.length < 2) return;
+
+            const origin = uvToScreen(rect, landmark.u, landmark.v);
+            const s = rect.w / 1440;
+            const animT = prefersReducedMotion ? 0 : t;
+
+            const lanternAlpha = queue.status === 'closed' ? 0.12 : (0.28 + atm.lampGlow * 0.42);
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            const lg = ctx.createRadialGradient(origin.x, origin.y, 2, origin.x, origin.y, 42 * s);
+            const col = queue.status === 'closed' ? '#C95B49' : (queue.status === 'restocking' ? '#E29B4B' : accentHex);
+            lg.addColorStop(0, rgba(col, lanternAlpha));
+            lg.addColorStop(1, rgba(col, 0));
+            ctx.fillStyle = lg;
             ctx.beginPath();
-            ctx.arc(0, 0, vr * 0.38, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#F4F0E6';
-            ctx.beginPath();
-            ctx.arc(0, -vr * 0.22, vr * 0.08, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#0F1112';
-            ctx.beginPath();
-            ctx.arc(0, 0, vr * 0.1, 0, Math.PI * 2);
+            ctx.arc(origin.x, origin.y, 42 * s, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
 
-            if (isLive && atm.lampGlow > 0.25) {
-                drawDualBeams(base.x, base.y - 22 * base.scale, r, '#F45D1C', '#C83E6B', t + 1.4, 0.38 * atm.lampGlow);
-            }
-        }
+            const visible = Math.min(26, Math.max(0, Math.round(queue.peopleCount * 0.68)));
+            const segs = pts.length - 1;
+            for (let i = visible - 1; i >= 0; i -= 1) {
+                const frac = (i + 0.5) / Math.max(12, visible);
+                const scaled = clamp(frac, 0, 0.999) * segs;
+                const si = Math.floor(scaled);
+                const st = scaled - si;
+                const a = pts[si];
+                const b = pts[si + 1];
+                const jitter = Math.sin(i * 2.31) * 0.0038;
+                const sway = Math.sin(animT * 1.9 + i * 1.15) * 0.0009;
+                const p = uvToScreen(rect, lerp(a[0], b[0], st) + jitter + sway, lerp(a[1], b[1], st) + Math.cos(i * 1.7) * 0.0024);
 
-        function drawQueueCrowd(cx, cz, count, accentHex, t) {
-            const visible = Math.min(28, Math.max(0, count));
-            for (let i = 0; i < visible; i += 1) {
-                const row = Math.floor(i / 6);
-                const col = i % 6;
-                const sway = Math.sin(t * 2.3 + i * 1.1) * 1.5;
-                const px = cx - 28 + col * 11 + (row % 2) * 5 + sway;
-                const pz = cz + 42 + row * 12;
-                const pr = project(px, -3, pz);
-                ctx.save();
-                ctx.fillStyle = rgba(accentHex, 0.92);
+                const pr = Math.max(2.1, 3.0 * s);
+                ctx.fillStyle = 'rgba(8, 12, 10, 0.44)';
                 ctx.beginPath();
-                ctx.arc(pr.x, pr.y, Math.max(2.1, 3.6 * pr.scale), 0, Math.PI * 2);
+                ctx.ellipse(p.x, p.y + pr * 0.9, pr * 1.35, pr * 0.55, 0, 0, Math.PI * 2);
                 ctx.fill();
-                ctx.fillStyle = 'rgba(244, 240, 230, 0.88)';
+
+                ctx.fillStyle = rgba(col, 0.90);
                 ctx.beginPath();
-                ctx.arc(pr.x, pr.y - 2.6 * pr.scale, Math.max(1.2, 1.9 * pr.scale), 0, Math.PI * 2);
+                ctx.arc(p.x, p.y, pr, 0, Math.PI * 2);
                 ctx.fill();
-                ctx.restore();
-            }
-        }
 
-        function drawOfficialBooth(t, summary, queue) {
-            const x = -115;
-            const z = 125;
-            const h = 38;
-            const w = 44;
-            const d = 32;
-
-            drawPolygon3D(
-                [[x - w, 0, z - d], [x + w, 0, z - d], [x + w, 0, z + d], [x - w, 0, z + d]],
-                '#1B2621', 'rgba(200,169,126,0.52)', 1.2
-            );
-            const wallColor = queue.status === 'restocking'
-                ? 'rgba(226, 155, 75, 0.45)'
-                : (queue.status === 'closed' ? 'rgba(184, 74, 57, 0.35)' : 'rgba(200, 169, 126, 0.28)');
-            drawPolygon3D([[x - w + 4, 0, z - d + 4], [x - w + 4, 0, z + d - 4], [x - w + 4, -h, z + d - 4], [x - w + 4, -h, z - d + 4]], 'rgba(30,45,38,0.82)', '#C8A97E', 1.1);
-            drawPolygon3D([[x + w - 4, 0, z + d - 4], [x + w - 4, 0, z - d + 4], [x + w - 4, -h, z - d + 4], [x + w - 4, -h, z + d - 4]], 'rgba(22,36,30,0.86)', '#C8A97E', 1.1);
-            drawPolygon3D([[x - w + 4, 0, z + d - 4], [x + w - 4, 0, z + d - 4], [x + w - 4, -h, z + d - 4], [x - w + 4, -h, z + d - 4]], wallColor, '#E2C99A', 1.4);
-
-            const ridgeA = [x - w, -h - 24, z];
-            const ridgeB = [x + w, -h - 24, z];
-            drawPolygon3D([[x - w, -h, z - d], [x + w, -h, z - d], ridgeB, ridgeA], 'rgba(138, 184, 168, 0.52)', '#C8A97E', 1.2);
-            drawPolygon3D([[x - w, -h, z + d], [x + w, -h, z + d], ridgeB, ridgeA], 'rgba(200, 169, 126, 0.58)', '#F4F0E6', 1.2);
-
-            const roofMid = project(x, -h - 32, z);
-            const ringColor = summary.healthRatio > 0.45 ? '#7DB89E' : (summary.healthRatio > 0.2 ? '#E29B4B' : '#C95B49');
-            ctx.save();
-            ctx.strokeStyle = ringColor;
-            ctx.lineWidth = 2.6;
-            ctx.beginPath();
-            ctx.ellipse(roofMid.x, roofMid.y, 18 * roofMid.scale, 8 * roofMid.scale, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-
-            drawQueueCrowd(x, z, queue.peopleCount, '#C8A97E', t);
-        }
-
-        function drawArtistBooth(t, summary, queue, hasLiveBand) {
-            const x = 130;
-            const z = 135;
-            const h = 34;
-            const w = 48;
-            const d = 30;
-
-            drawPolygon3D(
-                [[x - w, 0, z - d], [x + w, 0, z - d], [x + w, 0, z + d], [x - w, 0, z + d]],
-                '#29221D', hasLiveBand ? '#F45D1C' : 'rgba(200,169,126,0.45)', hasLiveBand ? 1.8 : 1.2
-            );
-            const frontFill = queue.status === 'closed' ? 'rgba(184,74,57,0.38)' : (hasLiveBand ? 'rgba(216, 86, 39, 0.58)' : 'rgba(184, 122, 82, 0.42)');
-            drawPolygon3D([[x + w - 3, 0, z + d - 4], [x + w - 3, 0, z - d + 4], [x + w - 3, -h, z - d + 4], [x + w - 3, -h, z + d - 4]], '#35261F', '#C8A97E', 1.1);
-            drawPolygon3D([[x - w + 3, 0, z + d - 4], [x + w - 3, 0, z + d - 4], [x + w - 3, -h, z + d - 4], [x - w + 3, -h, z + d - 4]], frontFill, '#E2C99A', 1.4);
-            drawPolygon3D([[x - w, -h, z - d], [x + w, -h, z - d], [x + w, -h, z + d], [x - w, -h, z + d]], '#4A2B1D', '#F45D1C', 1.3);
-
-            const topMid = project(x, -h - 22, z);
-            const br = 16 * topMid.scale;
-            ctx.save();
-            ctx.fillStyle = '#0D1011';
-            ctx.beginPath();
-            ctx.arc(topMid.x, topMid.y, br, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = hasLiveBand ? '#F45D1C' : '#C8A97E';
-            ctx.beginPath();
-            ctx.arc(topMid.x, topMid.y, br * 0.45, 0, Math.PI * 2);
-            ctx.fill();
-            if (hasLiveBand) {
-                const p = (t * 1.4) % 1;
-                ctx.strokeStyle = 'rgba(244, 93, 28, ' + (0.75 * (1 - p)) + ')';
-                ctx.lineWidth = 2;
+                ctx.fillStyle = 'rgba(244, 240, 230, 0.92)';
                 ctx.beginPath();
-                ctx.arc(topMid.x, topMid.y, br * (1.1 + p * 0.8), 0, Math.PI * 2);
-                ctx.stroke();
+                ctx.arc(p.x, p.y - pr * 0.82, pr * 0.58, 0, Math.PI * 2);
+                ctx.fill();
             }
-            ctx.restore();
-
-            drawQueueCrowd(x, z, queue.peopleCount, '#F45D1C', t);
         }
 
-        function drawSaleEffects(now) {
+        function drawSaleEffects(rect, now) {
             for (let i = saleRipples.length - 1; i >= 0; i -= 1) {
                 const ef = saleRipples[i];
-                const age = (now - ef.createdAt) / 1400;
+                const age = (now - ef.createdAt) / 1450;
                 if (age >= 1) { saleRipples.splice(i, 1); continue; }
-                const node = NODES[ef.boothId];
-                const pr = project(node.x, -8, node.z);
+                const lm = LANDMARKS[ef.boothId];
+                const p = uvToScreen(rect, lm.u, lm.v);
+                const s = rect.w / 1440;
                 ctx.save();
-                ctx.strokeStyle = rgba(ef.color, 0.92 * (1 - age));
-                ctx.lineWidth = 3.2 * (1 - age * 0.5);
+                ctx.strokeStyle = rgba(ef.color, 0.88 * (1 - age));
+                ctx.lineWidth = 2.5 * (1 - age * 0.55);
                 ctx.beginPath();
-                ctx.ellipse(pr.x, pr.y, (28 + age * 86) * pr.scale, (16 + age * 46) * pr.scale, 0, 0, Math.PI * 2);
+                ctx.ellipse(p.x, p.y, (18 + age * 76) * s, (10 + age * 32) * s, 0, 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.restore();
             }
@@ -900,104 +674,205 @@
                 const pop = salePopups[i];
                 const age = (now - pop.createdAt) / 1800;
                 if (age >= 1) { salePopups.splice(i, 1); continue; }
-                const node = NODES[pop.boothId];
-                const pr = project(node.x, -78 - age * 46, node.z);
+                const lm = LANDMARKS[pop.boothId];
+                const p = uvToScreen(rect, lm.u, lm.v);
+                const py = p.y - 26 - age * 42;
                 ctx.save();
                 ctx.globalAlpha = 1 - Math.pow(age, 1.8);
-                ctx.font = '700 ' + Math.max(12, Math.round(14 * pr.scale)) + 'px "Space Mono", monospace';
+                ctx.font = '700 13px "Space Mono", monospace';
                 ctx.textAlign = 'center';
-                ctx.fillStyle = '#070B09';
-                ctx.fillText(pop.text, pr.x + 1, pr.y + 1);
+                ctx.fillStyle = 'rgba(7, 11, 9, 0.86)';
+                ctx.fillText(pop.text, p.x + 1, py + 1);
                 ctx.fillStyle = pop.color;
-                ctx.fillText(pop.text, pr.x, pr.y);
+                ctx.fillText(pop.text, p.x, py);
                 ctx.restore();
             }
         }
 
         function drawVignette() {
             const vig = ctx.createRadialGradient(
-                width * 0.5, height * 0.5, Math.min(width, height) * 0.34,
-                width * 0.5, height * 0.5, Math.max(width, height) * 0.72
+                width * 0.5, height * 0.5, Math.min(width, height) * 0.36,
+                width * 0.5, height * 0.5, Math.max(width, height) * 0.78
             );
             vig.addColorStop(0, 'rgba(0,0,0,0)');
-            vig.addColorStop(1, 'rgba(4,7,6,0.52)');
+            vig.addColorStop(1, 'rgba(7,11,9,0.42)');
             ctx.fillStyle = vig;
             ctx.fillRect(0, 0, width, height);
         }
 
-        function updatePins(stageInfo, offSum, artSum, offQ, artQ) {
-            const isNarrow = width < 560;
-            const setPin = (id, html, isAlert) => {
-                const el = pinElements[id];
-                const node = NODES[id];
-                const pr = project(node.x, node.pinOffsetY, node.z);
-                const padX = isNarrow ? 76 : 98;
-                let cx = clamp(pr.x, padX, width - padX);
-                let cy = clamp(pr.y, isNarrow ? 98 : 88, height - (isNarrow ? 18 : 22));
-                if (isNarrow) {
-                    if (id === 'growth') { cx = Math.max(76, width * 0.25); cy = 136; }
-                    if (id === 'voyage') { cx = Math.min(width - 78, width * 0.75); cy = 136; }
-                    if (id === 'official') { cx = Math.max(82, width * 0.27); cy = height - 18; }
-                    if (id === 'artist') { cx = Math.min(width - 82, width * 0.73); cy = height - 18; }
+        /* 八角斜切黃銅微標：100% 跟隨真實地標 UV；若在窄屏鳥瞰出界，自動收起指針轉為貼邊方向標 (◀/▶) */
+        function updatePins(rect, stageInfo, offSum, artSum, offQ, artQ) {
+            const isNarrow = width < 600;
+            const padX = isNarrow ? 74 : 84;
+            const topSafe = isNarrow ? 98 : 68;
+            const bottomSafe = selectedNode ? (isNarrow ? 116 : 96) : (isNarrow ? 26 : 24);
+
+            const descriptors = [];
+
+            const g = stageInfo.growth;
+            descriptors.push({
+                id: 'growth',
+                isLive: Boolean(g.currentSet),
+                aria: g.currentSet
+                    ? ('滋長舞台，正在演出：' + g.currentSet.band)
+                    : ('滋長舞台，' + g.phaseLabel + (g.nextSet ? '，下一場 ' + STORE.formatTime(g.nextSet.start) : '')),
+                tagCls: g.currentSet ? 'mpin-tag--growth' : 'mpin-tag--idle',
+                dotCls: g.currentSet ? 'mpin-dot--growth' : 'mpin-dot--idle',
+                eyebrow: '滋長',
+                mainText: g.currentSet ? g.currentSet.band : (g.nextSet ? STORE.formatTime(g.nextSet.start) : '落幕'),
+                stemCls: 'mpin-stem--growth'
+            });
+
+            const v = stageInfo.voyage;
+            descriptors.push({
+                id: 'voyage',
+                isLive: Boolean(v.currentSet),
+                aria: v.currentSet
+                    ? ('遠行舞台，正在演出：' + v.currentSet.band)
+                    : ('遠行舞台，' + v.phaseLabel + (v.nextSet ? '，下一場 ' + STORE.formatTime(v.nextSet.start) : '')),
+                tagCls: v.currentSet ? 'mpin-tag--voyage' : 'mpin-tag--idle',
+                dotCls: v.currentSet ? 'mpin-dot--voyage' : 'mpin-dot--idle',
+                eyebrow: v.currentSet ? '遠行 LIVE' : '遠行',
+                mainText: v.currentSet ? v.currentSet.band : (v.nextSet ? STORE.formatTime(v.nextSet.start) : '落幕'),
+                stemCls: 'mpin-stem--voyage'
+            });
+
+            const offDotCls = offSum.soldout > 0 || offQ.status === 'closed' ? 'soldout' : (offSum.low > 0 ? 'low' : 'plenty');
+            const offText = offQ.status === 'closed' ? '暫停' : (offQ.peopleCount + '人');
+            descriptors.push({
+                id: 'official',
+                isLive: false,
+                aria: '游離溫室（官方周邊攤），' + (offQ.status === 'closed' ? '暫停營業' : ('排隊 ' + offQ.peopleCount + ' 人，約 ' + offQ.waitMinutes + ' 分')),
+                tagCls: 'mpin-tag--brass',
+                dotCls: 'mpin-dot--' + offDotCls,
+                eyebrow: '官方·溫室',
+                mainText: offText,
+                stemCls: 'mpin-stem--brass'
+            });
+
+            const hasLive = stageInfo.activeBands.size > 0;
+            const artText = artQ.status === 'closed' ? '暫停' : (artQ.peopleCount + '人');
+            descriptors.push({
+                id: 'artist',
+                isLive: hasLive,
+                aria: '聲波拱廊（樂團周邊攤），' + (artQ.status === 'closed' ? '暫停營業' : ('排隊 ' + artQ.peopleCount + ' 人，約 ' + artQ.waitMinutes + ' 分')),
+                tagCls: hasLive ? 'mpin-tag--voyage' : 'mpin-tag--brass',
+                dotCls: hasLive ? 'mpin-dot--voyage' : 'mpin-dot--brass',
+                eyebrow: '樂團·拱廊',
+                mainText: artText,
+                stemCls: 'mpin-stem--voyage'
+            });
+
+            // 計算真實螢幕位置與出界狀態
+            const layout = descriptors.map((d) => {
+                const lm = LANDMARKS[d.id];
+                const raw = uvToScreen(rect, lm.pinUV[0], lm.pinUV[1]);
+                const offLeft = raw.x < 18;
+                const offRight = raw.x > width - 18;
+                const offTop = raw.y < topSafe - 16;
+                const offBottom = raw.y > height - bottomSafe + 16;
+                const isEdgeClamped = offLeft || offRight || offTop || offBottom;
+                return {
+                    d,
+                    cx: clamp(raw.x, padX, width - padX),
+                    cy: clamp(raw.y, topSafe, height - bottomSafe),
+                    offLeft,
+                    offRight,
+                    isEdgeClamped
+                };
+            });
+
+            // 輕量碰撞排斥：避免窄視窗相鄰標籤互相重疊
+            const minDX = isNarrow ? 128 : 148;
+            const minDY = 38;
+            for (let pass = 0; pass < 2; pass += 1) {
+                for (let i = 0; i < layout.length; i += 1) {
+                    for (let j = i + 1; j < layout.length; j += 1) {
+                        const a = layout[i];
+                        const b = layout[j];
+                        const dx = b.cx - a.cx;
+                        const dy = b.cy - a.cy;
+                        if (Math.abs(dx) < minDX && Math.abs(dy) < minDY) {
+                            const pushY = (minDY - Math.abs(dy)) * 0.52 * (dy >= 0 ? 1 : -1 || 1);
+                            a.cy = clamp(a.cy - pushY, topSafe, height - bottomSafe);
+                            b.cy = clamp(b.cy + pushY, topSafe, height - bottomSafe);
+                        }
+                    }
                 }
-                el.style.transform = 'translate3d(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px,0) translate(-50%, -100%)';
-                el.style.zIndex = String(Math.max(1, Math.round(1000 - pr.depth)));
+            }
+
+            layout.forEach((item) => {
+                const d = item.d;
+                const el = pinElements[d.id];
+                const dirPrefix = item.offLeft ? '<b class="mpin-dir">◀</b>' : '';
+                const dirSuffix = item.offRight ? '<b class="mpin-dir">▶</b>' : '';
+                const stemHtml = item.isEdgeClamped ? '' : ('<span class="mpin-stem ' + d.stemCls + '"></span>');
+                const html =
+                    '<span class="mpin-tag ' + d.tagCls + '">' +
+                    dirPrefix +
+                    '<i class="mpin-dot ' + d.dotCls + '"></i>' +
+                    '<em>' + escapeHtml(d.eyebrow) + '</em>' +
+                    '<strong>' + escapeHtml(d.mainText) + '</strong>' +
+                    dirSuffix +
+                    '</span>' +
+                    stemHtml;
+
+                el.style.transform = 'translate3d(' + item.cx.toFixed(1) + 'px,' + item.cy.toFixed(1) + 'px,0) translate(-50%, -100%)';
+                el.classList.toggle('is-live-dot', d.isLive);
+                el.classList.toggle('is-focused', selectedNode === d.id || hoveredNode === d.id);
+                el.classList.toggle('is-edge', item.isEdgeClamped);
+                if (el.getAttribute('aria-label') !== d.aria) {
+                    el.setAttribute('aria-label', d.aria);
+                }
                 if (el.dataset.lastHtml !== html) {
                     el.innerHTML = html;
                     el.dataset.lastHtml = html;
                 }
-                el.classList.toggle('is-alert', Boolean(isAlert));
-            };
-
-            const g = stageInfo.growth;
-            const gHtml = g.currentSet
-                ? '<span class="pin-eyebrow pin-eyebrow--growth"><i></i>LIVE 滋長舞台</span><strong class="pin-title">' + escapeHtml(g.currentSet.band) + '</strong>'
-                : '<span class="pin-eyebrow pin-eyebrow--idle">滋長 · ' + escapeHtml(g.phaseLabel) + '</span><strong class="pin-title">' + (g.nextSet ? '下一場 ' + STORE.formatTime(g.nextSet.start) : '今日已落幕') + '</strong>';
-            setPin('growth', gHtml, Boolean(g.currentSet));
-
-            const v = stageInfo.voyage;
-            const vHtml = v.currentSet
-                ? '<span class="pin-eyebrow pin-eyebrow--voyage"><i></i>LIVE 遠行舞台</span><strong class="pin-title">' + escapeHtml(v.currentSet.band) + '</strong>'
-                : '<span class="pin-eyebrow pin-eyebrow--idle">遠行 · ' + escapeHtml(v.phaseLabel) + '</span><strong class="pin-title">' + (v.nextSet ? '下一場 ' + STORE.formatTime(v.nextSet.start) : '今日已落幕') + '</strong>';
-            setPin('voyage', vHtml, Boolean(v.currentSet));
-
-            const offDot = offSum.soldout > 0 ? 'soldout' : (offSum.low > 0 ? 'low' : 'plenty');
-            const offHtml =
-                '<span class="pin-eyebrow pin-eyebrow--brass"><span class="pin-dot pin-dot--' + offDot + '"></span>游離溫室 · 官方</span>' +
-                '<strong class="pin-title">' + (offQ.status === 'closed' ? '暫停營業' : '排隊 ' + offQ.peopleCount + ' 人 · 約 ' + offQ.waitMinutes + ' 分') + '</strong>';
-            setPin('official', offHtml, offSum.soldout > 0 || offQ.status === 'closed');
-
-            const hasLive = stageInfo.activeBands.size > 0;
-            const artHtml =
-                '<span class="pin-eyebrow pin-eyebrow--voyage">' + (hasLive ? '<i></i>演出團熱賣' : '聲波拱廊 · 樂團') + '</span>' +
-                '<strong class="pin-title">' + (artQ.status === 'closed' ? '暫停營業' : '排隊 ' + artQ.peopleCount + ' 人 · 約 ' + artQ.waitMinutes + ' 分') + '</strong>';
-            setPin('artist', artHtml, hasLive || artQ.status === 'closed');
+            });
         }
 
         function resize() {
             const rect = container.getBoundingClientRect();
-            width = Math.max(320, Math.floor(rect.width));
-            height = Math.max(380, Math.floor(rect.height));
+            width = Math.max(300, Math.floor(rect.width));
+            height = Math.max(360, Math.floor(rect.height));
             dpr = Math.min(global.devicePixelRatio || 1, 2);
             canvas.width = width * dpr;
             canvas.height = height * dpr;
             canvas.style.width = width + 'px';
             canvas.style.height = height + 'px';
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const clamped = clampCamToBounds(goalCam.fx, goalCam.fy, goalCam.zoom);
+            goalCam.fx = clamped.fx;
+            goalCam.fy = clamped.fy;
         }
 
         function flyTo(presetId) {
-            const preset = CAMERA_PRESETS[presetId] || CAMERA_PRESETS.overview;
-            goalCamera.yaw = preset.yaw;
-            goalCamera.pitch = preset.pitch;
-            goalCamera.zoom = preset.zoom;
-            goalCamera.targetX = preset.targetX;
-            goalCamera.targetY = preset.targetY;
-            goalCamera.targetZ = preset.targetZ;
+            if (!presetId || presetId === 'overview') {
+                selectedNode = null;
+                goalCam.zoom = 1.0;
+                const c = clampCamToBounds(0.50, 0.50, 1.0);
+                goalCam.fx = c.fx;
+                goalCam.fy = c.fy;
+                syncCanvasTouchPolicy();
+                return;
+            }
+            const lm = LANDMARKS[presetId];
+            if (!lm) return;
+            selectedNode = presetId;
+            goalCam.zoom = lm.cam.zoom;
+            const c = clampCamToBounds(lm.cam.fx, lm.cam.fy, lm.cam.zoom);
+            goalCam.fx = c.fx;
+            goalCam.fy = c.fy;
+            syncCanvasTouchPolicy();
         }
 
         function zoomBy(delta) {
-            goalCamera.zoom = clamp(goalCamera.zoom + delta, 0.78, 1.9);
+            goalCam.zoom = clamp(goalCam.zoom + delta * 0.9, 1.0, 2.25);
+            const c = clampCamToBounds(goalCam.fx, goalCam.fy, goalCam.zoom);
+            goalCam.fx = c.fx;
+            goalCam.fy = c.fy;
+            syncCanvasTouchPolicy();
         }
 
         function resetView() {
@@ -1005,7 +880,7 @@
         }
 
         function triggerSalePulse(event) {
-            if (!event || !NODES[event.boothId]) return;
+            if (!event || !LANDMARKS[event.boothId]) return;
             const now = performance.now();
             const color = event.boothId === 'official' ? '#E2C99A' : '#F45D1C';
             saleRipples.push({ boothId: event.boothId, createdAt: now, color });
@@ -1017,41 +892,77 @@
             });
         }
 
-        // 水平/拖曳環繞 (不劫持垂直頁面捲動)
+        // 手勢處理：區分「無位移輕點 (<6px) 收合預覽卡」與「放大態 (>1.02x) 真實平移」
+        let pointerDown = false;
         let dragging = false;
+        let downX = 0;
+        let downY = 0;
         let lastX = 0;
         let lastY = 0;
 
         canvas.addEventListener('pointerdown', (e) => {
-            dragging = true;
+            pointerDown = true;
+            dragging = false;
+            downX = e.clientX;
+            downY = e.clientY;
             lastX = e.clientX;
             lastY = e.clientY;
-            canvas.setPointerCapture(e.pointerId);
-            canvas.style.cursor = 'grabbing';
+            if (goalCam.zoom > 1.02) {
+                try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+            }
         });
 
         canvas.addEventListener('pointermove', (e) => {
+            const box = canvas.getBoundingClientRect();
+            pointerBiasX = clamp(((e.clientX - box.left) / Math.max(1, box.width) - 0.5) * -1.4, -0.8, 0.8);
+            pointerBiasY = clamp(((e.clientY - box.top) / Math.max(1, box.height) - 0.5) * -1.2, -0.6, 0.6);
+
+            if (!pointerDown) return;
+            const totalMove = Math.hypot(e.clientX - downX, e.clientY - downY);
+            if (!dragging && totalMove >= 6 && goalCam.zoom > 1.02) {
+                dragging = true;
+                syncCanvasTouchPolicy();
+            }
             if (!dragging) return;
+
             const dx = e.clientX - lastX;
             const dy = e.clientY - lastY;
             lastX = e.clientX;
             lastY = e.clientY;
-            goalCamera.yaw = clamp(goalCamera.yaw - dx * 0.0055, -1.25, 1.25);
-            goalCamera.pitch = clamp(goalCamera.pitch + dy * 0.0042, 0.22, 0.85);
+            const dims = getBaseCoverDims(goalCam.zoom);
+            const c = clampCamToBounds(
+                goalCam.fx - dx / Math.max(200, dims.drawW),
+                goalCam.fy - dy / Math.max(200, dims.drawH),
+                goalCam.zoom
+            );
+            goalCam.fx = c.fx;
+            goalCam.fy = c.fy;
         });
 
-        const endDrag = () => {
+        const endPointer = (e, wasCancelled) => {
+            if (!pointerDown) return;
+            const totalMove = e ? Math.hypot(e.clientX - downX, e.clientY - downY) : 99;
+            if (!wasCancelled && !dragging && totalMove < 6 && selectedNode) {
+                selectedNode = null;
+                onCanvasDismiss();
+            }
+            pointerDown = false;
             dragging = false;
-            canvas.style.cursor = 'grab';
+            syncCanvasTouchPolicy();
         };
-        canvas.addEventListener('pointerup', endDrag);
-        canvas.addEventListener('pointercancel', endDrag);
+        canvas.addEventListener('pointerup', (e) => endPointer(e, false));
+        canvas.addEventListener('pointercancel', (e) => endPointer(e, true));
+        canvas.addEventListener('lostpointercapture', () => { pointerDown = false; dragging = false; syncCanvasTouchPolicy(); });
+        canvas.addEventListener('pointerleave', () => { pointerBiasX = 0; pointerBiasY = 0; });
 
-        // 解除滾動劫持：僅按住 Ctrl / Meta 時縮放 3D 鏡頭，一般滾輪順暢捲動網頁
         canvas.addEventListener('wheel', (e) => {
             if (!e.ctrlKey && !e.metaKey) return;
             e.preventDefault();
-            goalCamera.zoom = clamp(goalCamera.zoom - e.deltaY * 0.0018, 0.78, 1.9);
+            goalCam.zoom = clamp(goalCam.zoom - e.deltaY * 0.0018, 1.0, 2.25);
+            const c = clampCamToBounds(goalCam.fx, goalCam.fy, goalCam.zoom);
+            goalCam.fx = c.fx;
+            goalCam.fy = c.fy;
+            syncCanvasTouchPolicy();
         }, { passive: false });
 
         STORE.onSale((ev) => triggerSalePulse(ev));
@@ -1061,15 +972,16 @@
         const startPerf = performance.now();
 
         function renderFrame(now) {
-            if (!active) return;
+            if (!active) {
+                rafId = null;
+                return;
+            }
             const t = (now - startPerf) * 0.001;
+            const ease = prefersReducedMotion ? 0.35 : 0.095;
 
-            camera.yaw = lerp(camera.yaw, goalCamera.yaw, 0.08);
-            camera.pitch = lerp(camera.pitch, goalCamera.pitch, 0.08);
-            camera.zoom = lerp(camera.zoom, goalCamera.zoom, 0.08);
-            camera.targetX = lerp(camera.targetX, goalCamera.targetX, 0.08);
-            camera.targetY = lerp(camera.targetY, goalCamera.targetY, 0.08);
-            camera.targetZ = lerp(camera.targetZ, goalCamera.targetZ, 0.08);
+            cam.fx = lerp(cam.fx, goalCam.fx, ease);
+            cam.fy = lerp(cam.fy, goalCam.fy, ease);
+            cam.zoom = lerp(cam.zoom, goalCam.zoom, ease);
 
             const st = STORE.getState();
             const stageInfo = STORE.getStageStatus(st.clock.day, st.clock.minutes);
@@ -1078,32 +990,46 @@
             const offQ = STORE.getBoothQueue('official');
             const artQ = STORE.getBoothQueue('artist');
             const atm = getAtmosphere(st.clock.minutes);
+            const hasLive = stageInfo.activeBands.size > 0;
 
-            drawSky(t, atm);
-            drawFloatingEyes(t, atm, stageInfo.activeBands.size > 0);
-            drawTerrain(t, atm);
+            const rect = getImageRect();
 
-            const drawables = [
-                { d: project(4, -20, -18).depth, fn: () => drawSubmergedVinyl(t) },
-                { d: project(-205, 0, -105).depth, fn: () => drawGrowthStage(t, atm, Boolean(stageInfo.growth.currentSet)) },
-                { d: project(215, 0, -80).depth, fn: () => drawVoyageStage(t, atm, Boolean(stageInfo.voyage.currentSet)) },
-                { d: project(-115, 0, 125).depth, fn: () => drawOfficialBooth(t, offSum, offQ) },
-                { d: project(130, 0, 135).depth, fn: () => drawArtistBooth(t, artSum, artQ, stageInfo.activeBands.size > 0) }
-            ];
-            cypresses.forEach((tr) => {
-                drawables.push({ d: project(tr.x, 0, tr.z).depth, fn: () => drawCypress(tr, atm) });
-            });
-            drawables.sort((a, b) => b.d - a.d);
-            drawables.forEach((item) => item.fn());
+            // 圖片尚未就緒時保持透明以透出底層 CSS page1.jpg 背景，絕不閃現黑箱斷頭人潮
+            if (!imgReady) {
+                ctx.clearRect(0, 0, width, height);
+            } else {
+                ctx.fillStyle = '#071014';
+                ctx.fillRect(0, 0, width, height);
+                ctx.save();
+                ctx.filter =
+                    'brightness(' + atm.brightness.toFixed(2) + ') ' +
+                    'saturate(' + atm.sat.toFixed(2) + ') ' +
+                    'contrast(' + atm.contrast.toFixed(2) + ')';
+                ctx.drawImage(bgImg, rect.x, rect.y, rect.w, rect.h);
+                ctx.restore();
+            }
 
-            drawSaleEffects(now);
+            drawAtmosphereOverlay(rect, t, atm);
+            drawLakeRipples(rect, t, atm);
+            drawVinylSheen(rect, t, hasLive);
+            drawMist(rect, t, atm);
+            drawTearHighlights(rect, t, hasLive);
+
+            drawStageEffects(rect, LANDMARKS.growth, '#8AB8A8', '#6EC6CA', t, atm, Boolean(stageInfo.growth.currentSet));
+            drawStageEffects(rect, LANDMARKS.voyage, '#F45D1C', '#E8B372', t + 1.1, atm, Boolean(stageInfo.voyage.currentSet));
+
+            drawWindingQueue(rect, LANDMARKS.official, offQ, '#C8A97E', t, atm);
+            drawWindingQueue(rect, LANDMARKS.artist, artQ, '#D85627', t, atm);
+
+            drawSaleEffects(rect, now);
             drawVignette();
-            updatePins(stageInfo, offSum, artSum, offQ, artQ);
+            updatePins(rect, stageInfo, offSum, artSum, offQ, artQ);
 
             rafId = global.requestAnimationFrame(renderFrame);
         }
 
         resize();
+        syncCanvasTouchPolicy();
         global.addEventListener('resize', resize);
         if (typeof ResizeObserver !== 'undefined') {
             new ResizeObserver(resize).observe(container);
@@ -1112,10 +1038,15 @@
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
                 active = false;
-                if (rafId) global.cancelAnimationFrame(rafId);
-            } else {
+                if (rafId) {
+                    global.cancelAnimationFrame(rafId);
+                    rafId = null;
+                }
+            } else if (!active) {
                 active = true;
-                rafId = global.requestAnimationFrame(renderFrame);
+                if (!rafId) {
+                    rafId = global.requestAnimationFrame(renderFrame);
+                }
             }
         });
 

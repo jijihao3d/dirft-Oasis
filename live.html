@@ -34,8 +34,8 @@
                 採購清單 <span class="wishlist-badge" id="wishlistCountBadge">0</span>
             </button>
             <div class="role-switch" role="tablist" aria-label="切換樂迷或主辦戰情模式">
-                <button type="button" class="role-btn is-active" id="viewFanBtn" role="tab">樂迷現場</button>
-                <button type="button" class="role-btn" id="viewOrgBtn" role="tab">主辦戰情</button>
+                <button type="button" class="role-btn is-active" id="viewFanBtn" role="tab" aria-selected="true">樂迷現場</button>
+                <button type="button" class="role-btn" id="viewOrgBtn" role="tab" aria-selected="false">主辦戰情</button>
             </div>
         </div>
     </header>
@@ -126,7 +126,7 @@
                         <button type="button" class="cam-btn" data-cam="official">游離溫室</button>
                         <button type="button" class="cam-btn" data-cam="artist">聲波拱廊</button>
                     </div>
-                    <div class="oasis-hint-pill">拖曳環繞視角 · Ctrl+滾輪縮放 · 點擊標牌聚焦預覽</div>
+                    <div class="oasis-hint-pill">放大後可拖曳實景 · Ctrl+滾輪縮放 · 點擊微標聚焦</div>
                 </div>
 
                 <!-- 右上角即時成交通知 (絕不遮擋底部標牌) -->
@@ -224,8 +224,8 @@
             <div class="modal-header">
                 <div class="modal-header-main">
                     <div class="modal-booth-switch" role="tablist" aria-label="切換周邊攤位">
-                        <button type="button" class="booth-switch-btn is-active" data-switch-booth="official">游離溫室 · 官方 (6)</button>
-                        <button type="button" class="booth-switch-btn" data-switch-booth="artist">聲波拱廊 · 樂團 (17)</button>
+                        <button type="button" class="booth-switch-btn is-active" data-switch-booth="official" role="tab" aria-selected="true">游離溫室 · 官方 (6)</button>
+                        <button type="button" class="booth-switch-btn" data-switch-booth="artist" role="tab" aria-selected="false">聲波拱廊 · 樂團 (17)</button>
                     </div>
                     <h2 class="modal-title" id="boothModalTitle">游離溫室 · 官方周邊攤</h2>
                     <div class="modal-sub" id="boothModalSub"></div>
@@ -233,21 +233,21 @@
                 <button type="button" class="modal-close" data-close-modal aria-label="關閉視窗">×</button>
             </div>
 
-            <div class="modal-status-alert" id="boothStatusAlert" style="display:none"></div>
-            <div class="modal-banner" id="artistLiveBanner" style="display:none"></div>
+            <div class="modal-body" id="boothModalBody">
+                <div class="modal-status-alert" id="boothStatusAlert" style="display:none"></div>
+                <div class="modal-banner" id="artistLiveBanner" style="display:none"></div>
 
-            <div class="modal-toolbar" id="artistToolbar" style="display:none">
-                <div class="modal-filters" id="artistFilterBar">
-                    <button type="button" class="filter-pill is-active" data-filter="all">全部樂團 (17)</button>
-                    <button type="button" class="filter-pill" data-filter="live">● 正在演出與即將登場</button>
-                    <button type="button" class="filter-pill" data-filter="day1">SIDE A · D1</button>
-                    <button type="button" class="filter-pill" data-filter="day2">SIDE B · D2</button>
-                    <button type="button" class="filter-pill" data-filter="instock">僅看有貨</button>
+                <div class="modal-toolbar" id="artistToolbar" style="display:none">
+                    <div class="modal-filters" id="artistFilterBar">
+                        <button type="button" class="filter-pill is-active" data-filter="all">全部樂團 (17)</button>
+                        <button type="button" class="filter-pill" data-filter="live">● 正在演出與即將登場</button>
+                        <button type="button" class="filter-pill" data-filter="day1">SIDE A · D1</button>
+                        <button type="button" class="filter-pill" data-filter="day2">SIDE B · D2</button>
+                        <button type="button" class="filter-pill" data-filter="instock">僅看有貨</button>
+                    </div>
+                    <input type="search" id="artistSearchInput" class="modal-search" placeholder="搜尋樂團或商品名稱…" aria-label="搜尋樂團或商品名稱">
                 </div>
-                <input type="search" id="artistSearchInput" class="modal-search" placeholder="搜尋樂團或商品名稱…">
-            </div>
 
-            <div class="modal-body">
                 <div class="merch-grid" id="boothMerchGrid"></div>
             </div>
 
@@ -295,7 +295,7 @@
             </div>
             <div style="display:flex;gap:0.6rem;align-items:center">
                 <a href="pos.html" target="_blank" rel="noopener" class="brass-btn" style="padding:0.4rem 0.9rem;font-size:1.1rem">獨立頁 ↗</a>
-                <button type="button" id="qposCloseBtn" class="modal-close" style="width:30px;height:30px;font-size:1.8rem">×</button>
+                <button type="button" id="qposCloseBtn" class="modal-close" aria-label="關閉迷你 POS 抽屜" style="width:32px;height:32px;font-size:1.8rem">×</button>
             </div>
         </div>
         <div class="qpos-tabs">

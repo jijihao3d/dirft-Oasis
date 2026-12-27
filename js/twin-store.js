@@ -23,6 +23,7 @@
     const seenMutations = new Set();
     const tabId = 'tab_' + Math.random().toString(36).slice(2, 9);
     let mutationSeq = 0;
+    let txSeq = 0;
 
     let channel = null;
     if (typeof BroadcastChannel !== 'undefined') {
@@ -80,7 +81,28 @@
         return '星雲銀河';
     }
 
+    function sanitizeClock(rawClock, fallback) {
+        const base = fallback || {
+            day: DATA.CLOCK_BOUNDS.defaultDay,
+            minutes: DATA.CLOCK_BOUNDS.defaultMinutes,
+            playing: false,
+            speed: 1
+        };
+        const c = rawClock && typeof rawClock === 'object' ? rawClock : {};
+        const rawMin = Number(c.minutes);
+        const safeMin = Number.isFinite(rawMin)
+            ? Math.max(DATA.CLOCK_BOUNDS.min, Math.min(DATA.CLOCK_BOUNDS.max, rawMin))
+            : base.minutes;
+        return {
+            day: c.day === 2 ? 2 : 1,
+            minutes: safeMin,
+            playing: Boolean(c.playing),
+            speed: c.speed === 3 ? 3 : 1
+        };
+    }
+
     function buildInitialSharedState() {
+        const now = Date.now();
         const inventory = {};
         DATA.INITIAL_PRODUCTS.forEach((p) => {
             inventory[p.id] = {
@@ -93,7 +115,9 @@
 
         return {
             version: 2,
-            updatedAt: Date.now(),
+            updatedAt: now,
+            clockUpdatedAt: 0,
+            opsUpdatedAt: 0,
             clock: {
                 day: DATA.CLOCK_BOUNDS.defaultDay,
                 minutes: DATA.CLOCK_BOUNDS.defaultMinutes,
@@ -122,16 +146,21 @@
             const mergedInventory = Object.assign({}, fresh.inventory);
             if (parsed.inventory && typeof parsed.inventory === 'object') {
                 Object.keys(fresh.inventory).forEach((id) => {
-                    if (parsed.inventory[id] && typeof parsed.inventory[id].stock === 'number') {
-                        mergedInventory[id] = Object.assign({}, fresh.inventory[id], parsed.inventory[id]);
+                    if (parsed.inventory[id] && Number.isFinite(Number(parsed.inventory[id].stock))) {
+                        mergedInventory[id] = Object.assign({}, fresh.inventory[id], parsed.inventory[id], {
+                            stock: Math.max(0, Math.floor(Number(parsed.inventory[id].stock)))
+                        });
                     }
                 });
             }
 
+            const ts = Number(parsed.updatedAt) || Date.now();
             return {
                 version: 2,
-                updatedAt: parsed.updatedAt || Date.now(),
-                clock: Object.assign({}, fresh.clock, parsed.clock || {}),
+                updatedAt: ts,
+                clockUpdatedAt: Number(parsed.clockUpdatedAt) || ts,
+                opsUpdatedAt: Number(parsed.opsUpdatedAt) || ts,
+                clock: sanitizeClock(parsed.clock, fresh.clock),
                 autoSim: Boolean(parsed.autoSim),
                 booths: {
                     official: Object.assign({}, fresh.booths.official, parsed.booths && parsed.booths.official),
@@ -146,12 +175,27 @@
         }
     }
 
+    function sanitizeWishlistMap(candidate) {
+        const clean = {};
+        if (!candidate || typeof candidate !== 'object') return clean;
+        const map = (typeof candidate.wishlist === 'object' && candidate.wishlist !== null && !Array.isArray(candidate.wishlist))
+            ? candidate.wishlist
+            : candidate;
+        DATA.INITIAL_PRODUCTS.forEach((p) => {
+            const n = Math.floor(Number(map[p.id]));
+            if (Number.isFinite(n) && n > 0) {
+                clean[p.id] = Math.min(20, n);
+            }
+        });
+        return clean;
+    }
+
     function loadWishlist() {
         try {
             const raw = safeStorageGet(global.localStorage, WISHLIST_KEY);
             if (!raw) return {};
             const parsed = JSON.parse(raw);
-            return parsed && typeof parsed === 'object' ? parsed : {};
+            return sanitizeWishlistMap(parsed);
         } catch (err) {
             return {};
         }
@@ -237,7 +281,37 @@
     }
 
     function persistShared(meta) {
-        sharedState.updatedAt = Date.now();
+        const now = Date.now();
+        const mType = meta && meta.type ? meta.type : 'sync';
+        const isClockOnly = mType === 'clock';
+        const isReset = mType === 'reset';
+
+        // 防止跨分頁 Lost Update：寫入前與 localStorage 最新版本按領域 (clock vs ops) 合併
+        if (!isReset) {
+            const latestDisk = loadSharedState();
+            if (isClockOnly) {
+                sharedState.clockUpdatedAt = now;
+                if ((latestDisk.opsUpdatedAt || 0) > (sharedState.opsUpdatedAt || 0)) {
+                    sharedState.opsUpdatedAt = latestDisk.opsUpdatedAt;
+                    sharedState.autoSim = latestDisk.autoSim;
+                    sharedState.booths = latestDisk.booths;
+                    sharedState.inventory = latestDisk.inventory;
+                    sharedState.transactions = latestDisk.transactions;
+                    sharedState.lastSaleEvent = latestDisk.lastSaleEvent;
+                }
+            } else {
+                sharedState.opsUpdatedAt = now;
+                if ((latestDisk.clockUpdatedAt || 0) > (sharedState.clockUpdatedAt || 0)) {
+                    sharedState.clockUpdatedAt = latestDisk.clockUpdatedAt;
+                    sharedState.clock = latestDisk.clock;
+                }
+            }
+        } else {
+            sharedState.clockUpdatedAt = now;
+            sharedState.opsUpdatedAt = now;
+        }
+
+        sharedState.updatedAt = now;
         const mutationId = nextMutationId();
         const envelope = Object.assign({}, sharedState, { mutationId });
         safeStorageSet(global.localStorage, STORAGE_KEY, JSON.stringify(envelope));
@@ -290,19 +364,27 @@
             });
         }
 
-        // 只更新跨頁共享營運欄位，絕不覆蓋本分頁 viewMode 或獨立 wishlist
+        // 依領域時間戳合併，避免舊 clock 廣播倒退覆寫新訂單或舊訂單廣播倒退時鐘
+        const isReset = meta && meta.type === 'reset';
+        const incClockTs = Number(nextState.clockUpdatedAt) || Number(nextState.updatedAt) || 0;
+        const incOpsTs = Number(nextState.opsUpdatedAt) || Number(nextState.updatedAt) || 0;
+        const acceptClock = isReset || incClockTs >= (sharedState.clockUpdatedAt || 0);
+        const acceptOps = isReset || incOpsTs >= (sharedState.opsUpdatedAt || 0);
+
         sharedState = {
             version: 2,
-            updatedAt: nextState.updatedAt || Date.now(),
-            clock: Object.assign({}, fresh.clock, nextState.clock || {}),
-            autoSim: Boolean(nextState.autoSim),
-            booths: {
+            updatedAt: Math.max(sharedState.updatedAt || 0, Number(nextState.updatedAt) || Date.now()),
+            clockUpdatedAt: acceptClock ? incClockTs : (sharedState.clockUpdatedAt || 0),
+            opsUpdatedAt: acceptOps ? incOpsTs : (sharedState.opsUpdatedAt || 0),
+            clock: acceptClock ? sanitizeClock(nextState.clock, fresh.clock) : sharedState.clock,
+            autoSim: acceptOps ? Boolean(nextState.autoSim) : sharedState.autoSim,
+            booths: acceptOps ? {
                 official: Object.assign({}, fresh.booths.official, nextState.booths && nextState.booths.official),
                 artist: Object.assign({}, fresh.booths.artist, nextState.booths && nextState.booths.artist)
-            },
-            inventory: mergedInventory,
-            transactions: Array.isArray(nextState.transactions) ? nextState.transactions.slice(0, 40) : [],
-            lastSaleEvent: nextState.lastSaleEvent || null
+            } : sharedState.booths,
+            inventory: acceptOps ? mergedInventory : sharedState.inventory,
+            transactions: acceptOps ? (Array.isArray(nextState.transactions) ? nextState.transactions.slice(0, 40) : []) : sharedState.transactions,
+            lastSaleEvent: acceptOps ? (nextState.lastSaleEvent || null) : sharedState.lastSaleEvent
         };
 
         // 關鍵修正：同步重設本分頁計時器，徹底根除幽靈計時器 (Zombie Timer)
@@ -322,7 +404,7 @@
 
     function applyExternalWishlist(nextWishlist, meta, mutationId) {
         if (mutationId && rememberMutation(mutationId)) return;
-        wishlistState = nextWishlist && typeof nextWishlist === 'object' ? Object.assign({}, nextWishlist) : {};
+        wishlistState = sanitizeWishlistMap(nextWishlist);
         notify(meta || { type: 'wishlist' });
     }
 
@@ -339,6 +421,10 @@
     }
 
     global.addEventListener('storage', (evt) => {
+        if (evt.key === LEADER_KEY) {
+            evaluateLeadership();
+            return;
+        }
         if (!evt.newValue) return;
         try {
             if (evt.key === STORAGE_KEY) {
@@ -346,20 +432,22 @@
                 applyExternalShared(parsed, null, parsed.mutationId);
             } else if (evt.key === WISHLIST_KEY) {
                 const parsed = JSON.parse(evt.newValue);
-                applyExternalWishlist(parsed.wishlist, { type: 'wishlist' }, parsed.mutationId);
-            } else if (evt.key === LEADER_KEY) {
-                evaluateLeadership();
+                applyExternalWishlist(parsed, { type: 'wishlist' }, parsed.mutationId);
             }
         } catch (err) {
             // ignore malformed JSON
         }
     });
 
-    /* ── 單一 Leader 租約選舉 (live > pos > observer) ── */
+    /* ── 單一 Leader 租約選舉 (前景可見優先 + live > pos > observer) ── */
     function rolePriority(r) {
         if (r === 'live') return 2;
         if (r === 'pos') return 1;
         return 0;
+    }
+
+    function isTabHidden() {
+        return Boolean(global.document && global.document.hidden);
     }
 
     function readLeader() {
@@ -371,6 +459,18 @@
         }
     }
 
+    function verifyStillLeader() {
+        if (!isLeader) return false;
+        const cur = readLeader();
+        if (!cur) return !isTabHidden();
+        if (cur.tabId !== tabId && (cur.expiresAt || 0) > Date.now()) {
+            isLeader = false;
+            stopTimerHandles();
+            return false;
+        }
+        return true;
+    }
+
     function claimLeadership() {
         if (rolePriority(pageRole) === 0) {
             isLeader = false;
@@ -380,15 +480,20 @@
         const cur = readLeader();
         const expired = !cur || (cur.expiresAt || 0) <= now;
         const iOwn = cur && cur.tabId === tabId;
-        const canPreempt = cur && rolePriority(pageRole) > rolePriority(cur.role);
+        // 背景休眠分頁不得搶奪仍在有效期內的前景活躍分頁租約
+        const canPreempt = !isTabHidden() && cur && (rolePriority(pageRole) > rolePriority(cur.role) || cur.hidden);
 
         if (expired || iOwn || canPreempt) {
-            isLeader = true;
-            safeStorageSet(global.localStorage, LEADER_KEY, JSON.stringify({
+            const lease = {
                 tabId,
                 role: pageRole,
+                hidden: isTabHidden(),
                 expiresAt: now + LEADER_TTL
-            }));
+            };
+            safeStorageSet(global.localStorage, LEADER_KEY, JSON.stringify(lease));
+            const verify = readLeader();
+            // 若 localStorage 受限無法讀寫，僅允許前景可見分頁擔任 Leader
+            isLeader = verify ? verify.tabId === tabId : !isTabHidden();
         } else {
             isLeader = false;
         }
@@ -636,6 +741,16 @@
 
     function getBoothQueue(boothId, dayOverride, minutesOverride) {
         const boothMeta = DATA.BOOTHS[boothId];
+        if (!boothMeta) {
+            return {
+                boothId: String(boothId || ''),
+                status: 'closed',
+                peopleCount: 0,
+                waitMinutes: 0,
+                congestionLabel: '未知攤位',
+                congestionCode: 'closed'
+            };
+        }
         const boothState = sharedState.booths[boothId] || { status: 'open', posImpulse: 0 };
         const day = dayOverride !== undefined ? dayOverride : sharedState.clock.day;
         const minutes = minutesOverride !== undefined ? minutesOverride : sharedState.clock.minutes;
@@ -751,18 +866,25 @@
 
     function getWishlistTotals() {
         let count = 0;
+        let rawCount = 0;
         let total = 0;
+        let hasShortage = false;
         const items = [];
         Object.keys(wishlistState).forEach((id) => {
             const qty = wishlistState[id] || 0;
             if (qty <= 0) return;
             const p = getProductById(id);
             if (!p) return;
-            count += qty;
-            total += qty * p.price;
-            items.push({ product: p, qty, stockStatus: getStockStatus(id) });
+            const stockStatus = getStockStatus(id);
+            const availQty = Math.min(qty, Math.max(0, stockStatus.stock));
+            const shortage = Math.max(0, qty - availQty);
+            if (shortage > 0) hasShortage = true;
+            rawCount += qty;
+            count += availQty;
+            total += availQty * p.price;
+            items.push({ product: p, qty, availQty, shortage, stockStatus });
         });
-        return { count, total, items };
+        return { count, rawCount, total, hasShortage, items };
     }
 
     function getBandScheduleList(bandName) {
@@ -853,8 +975,9 @@
         const boothState = sharedState.booths[boothId];
         boothState.posImpulse = Math.min(24, Number(boothState.posImpulse || 0) + units * 1.45);
 
+        txSeq = (txSeq + 1) % 36;
         const timeTag = pad2(Math.floor(sharedState.clock.minutes / 60)) + pad2(Math.floor(sharedState.clock.minutes % 60));
-        const suffix = (Date.now() % 1296).toString(36).padStart(2, '0').toUpperCase();
+        const suffix = ((Date.now() * 7 + txSeq * 37) % 1296).toString(36).padStart(2, '0').toUpperCase();
         const tx = {
             id: 'TX-' + timeTag + '-' + suffix,
             day: sharedState.clock.day,
@@ -894,12 +1017,40 @@
         const st = getStockStatus(productId);
         const cap = Math.min(20, Math.max(0, st.stock));
         const cur = wishlistState[productId] || 0;
-        const next = Math.max(0, Math.min(cap, cur + delta));
+        let next;
+        if (delta <= -999) {
+            next = 0;
+        } else if (delta < 0 && cur > cap && cap > 0) {
+            // 若原清單數量因 POS 售出而高於現有庫存，按一次減號先對齊現有最大可購庫存而非直接跳零
+            next = cap;
+        } else {
+            next = Math.max(0, Math.min(cap, cur + delta));
+        }
         if (next === 0) delete wishlistState[productId];
         else wishlistState[productId] = next;
         const meta = { type: 'wishlist', productId };
         persistWishlist(meta);
         notify(meta);
+    }
+
+    function pruneWishlistToStock() {
+        let changed = false;
+        Object.keys(wishlistState).forEach((id) => {
+            const st = getStockStatus(id);
+            const cap = Math.min(20, Math.max(0, st.stock));
+            if (cap <= 0) {
+                delete wishlistState[id];
+                changed = true;
+            } else if (wishlistState[id] > cap) {
+                wishlistState[id] = cap;
+                changed = true;
+            }
+        });
+        if (changed) {
+            const meta = { type: 'wishlist' };
+            persistWishlist(meta);
+            notify(meta);
+        }
     }
 
     function clearWishlist() {
@@ -981,7 +1132,7 @@
         if (sharedState.clock.playing) {
             if (!clockTimer) {
                 clockTimer = setInterval(() => {
-                    if (!isLeader || !sharedState.clock.playing) {
+                    if (!verifyStillLeader() || !sharedState.clock.playing) {
                         syncAllTimers();
                         return;
                     }
@@ -1006,7 +1157,7 @@
         if (sharedState.autoSim) {
             if (!simTimer) {
                 simTimer = setInterval(() => {
-                    if (!isLeader || !sharedState.autoSim) {
+                    if (!verifyStillLeader() || !sharedState.autoSim) {
                         syncAllTimers();
                         return;
                     }
@@ -1020,7 +1171,7 @@
 
         if (!decayTimer) {
             decayTimer = setInterval(() => {
-                if (!isLeader) return;
+                if (!verifyStillLeader()) return;
                 let changed = false;
                 ['official', 'artist'].forEach((id) => {
                     const cur = Number(sharedState.booths[id].posImpulse || 0);
@@ -1051,16 +1202,12 @@
         if (!leaderTimer) {
             leaderTimer = setInterval(() => {
                 evaluateLeadership();
-                if (isLeader) {
-                    safeStorageSet(global.localStorage, LEADER_KEY, JSON.stringify({
-                        tabId,
-                        role: pageRole,
-                        expiresAt: Date.now() + LEADER_TTL
-                    }));
-                }
             }, LEADER_HEARTBEAT);
         }
 
+        if (global.document) {
+            global.document.addEventListener('visibilitychange', evaluateLeadership);
+        }
         global.addEventListener('pagehide', releaseLeadership);
         global.addEventListener('beforeunload', releaseLeadership);
     }
@@ -1101,6 +1248,7 @@
         restockProduct,
         checkoutOrder,
         updateWishlist,
+        pruneWishlistToStock,
         clearWishlist,
         triggerSimulatedSale,
         setAutoSim,

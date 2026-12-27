@@ -30,13 +30,13 @@
         const navDetail = $('navLiveDetail');
         if (navPortal) navPortal.classList.toggle('is-standby', !isLive);
         if (navDetail) {
-            navDetail.textContent = bc.dayShort + ' · ' + bc.detailText + ' ↗';
+            navDetail.textContent = '現場預演 · ' + bc.dayShort + ' ↗';
         }
 
         const heroBadge = $('heroLiveBadge');
         const heroText = $('heroLiveText');
         if (heroBadge) {
-            heroBadge.textContent = bc.badgeText;
+            heroBadge.textContent = isLive ? 'LIVE 預演' : ('孿生 · ' + bc.badgeText);
             heroBadge.style.background = isLive ? '#F45D1C' : (bc.phase === 'changeover' ? '#3E7B6B' : '#70604A');
         }
         if (heroText) {
@@ -52,29 +52,39 @@
             strip.innerHTML =
                 '<div style="display:flex;align-items:center;gap:1rem">' +
                 '<span class="plaque-live-dot" style="background:' + (isLive ? '#F45D1C' : '#8AB8A8') + '"></span>' +
-                '<strong style="color:#F4F0E6">' + bc.sideLabel + ' · ' + bc.dayShort + '</strong>' +
+                '<strong style="color:#F4F0E6">現場預演 · ' + bc.sideLabel + ' ' + bc.dayShort + '</strong>' +
                 '</div>' +
                 '<div style="display:flex;gap:1.8rem;flex-wrap:wrap;color:#C9D0C9">' +
                 '<span><strong style="color:#8AB8A8">滋長：</strong>' + escapeHtml(gTxt) + '</span>' +
                 '<span><strong style="color:#FF8C5B">遠行：</strong>' + escapeHtml(vTxt) + '</span>' +
                 '</div>' +
-                '<span style="color:#F4A97E;font-weight:700">((👁)) 進入現場 LIVE 數位孿生 →</span>';
+                '<span style="color:#F4A97E;font-weight:700">((👁)) 進入現場數位孿生 →</span>';
         }
     }
 
-    /* ── 獨立票券預約彈窗 (完整重置 + 單日場次選擇 + 數量即時夾限) ── */
-    function updateTicketTotal() {
+    /* ── 獨立票券預約彈窗 (完整重置 + 單日場次選擇 + 不干擾 Backspace 輸入的數量夾限) ── */
+    let ticketTriggerEl = null;
+
+    function updateTicketTotal(normalizeField) {
         const qtyInput = $('ticketQtyInput');
         const totalEl = $('ticketTotalVal');
         if (!qtyInput || !totalEl) return;
-        let qty = parseInt(qtyInput.value, 10);
+        const rawStr = String(qtyInput.value || '').trim();
+        if (!normalizeField && rawStr === '') {
+            totalEl.textContent = STORE.formatCurrency(selectedTicket.price);
+            return;
+        }
+        let qty = parseInt(rawStr, 10);
         if (isNaN(qty) || qty < 1) qty = 1;
         if (qty > 10) qty = 10;
-        if (String(qty) !== qtyInput.value) qtyInput.value = String(qty);
+        if (normalizeField && String(qty) !== qtyInput.value) {
+            qtyInput.value = String(qty);
+        }
         totalEl.textContent = STORE.formatCurrency(selectedTicket.price * qty);
     }
 
-    function openTicketModal(name, price) {
+    function openTicketModal(name, price, triggerEl) {
+        ticketTriggerEl = triggerEl || document.activeElement;
         selectedTicket = { name: name || '雙日通行票', price: Number(price) || 3500 };
         const modal = $('ticketModal');
         if (!modal) return;
@@ -84,6 +94,8 @@
         if (msg) {
             msg.style.display = 'none';
             msg.textContent = '';
+            msg.setAttribute('role', 'status');
+            msg.setAttribute('aria-live', 'polite');
         }
         const qtyInput = $('ticketQtyInput');
         if (qtyInput) qtyInput.value = '1';
@@ -98,34 +110,46 @@
         if (dayPicker) {
             dayPicker.style.display = selectedTicket.name.indexOf('單日') !== -1 ? 'flex' : 'none';
         }
-        updateTicketTotal();
+        updateTicketTotal(true);
 
         modal.classList.add('is-open');
         document.body.style.overflow = 'hidden';
+        if (qtyInput) setTimeout(() => qtyInput.focus(), 20);
     }
 
     function closeTicketModal() {
         const modal = $('ticketModal');
-        if (modal) modal.classList.remove('is-open');
-        document.body.style.overflow = '';
+        if (modal && modal.classList.contains('is-open')) {
+            modal.classList.remove('is-open');
+            document.body.style.overflow = '';
+            if (ticketTriggerEl && typeof ticketTriggerEl.focus === 'function') {
+                ticketTriggerEl.focus();
+            }
+        }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
         // 漢堡選單
         const hambur = document.querySelector('.hambur');
         const navMenu = document.querySelector('.hederul');
+        const closeMobileNav = () => {
+            if (!hambur || !navMenu) return;
+            hambur.classList.remove('active');
+            navMenu.classList.remove('active');
+            hambur.setAttribute('aria-expanded', 'false');
+            if (!$('ticketModal') || !$('ticketModal').classList.contains('is-open')) {
+                document.body.style.overflow = '';
+            }
+        };
         if (hambur && navMenu) {
             hambur.addEventListener('click', () => {
                 const isActive = hambur.classList.toggle('active');
-                navMenu.classList.toggle('active');
+                navMenu.classList.toggle('active', isActive);
                 hambur.setAttribute('aria-expanded', String(isActive));
+                document.body.style.overflow = isActive ? 'hidden' : '';
             });
             document.querySelectorAll('.hederul a').forEach((a) => {
-                a.addEventListener('click', () => {
-                    hambur.classList.remove('active');
-                    navMenu.classList.remove('active');
-                    hambur.setAttribute('aria-expanded', 'false');
-                });
+                a.addEventListener('click', closeMobileNav);
             });
         }
 
@@ -149,18 +173,22 @@
         // 撕票存根點擊
         document.querySelectorAll('[data-ticket-name]').forEach((btn) => {
             btn.addEventListener('click', () => {
-                openTicketModal(btn.dataset.ticketName, btn.dataset.ticketPrice);
+                openTicketModal(btn.dataset.ticketName, btn.dataset.ticketPrice, btn);
             });
         });
 
         const qtyInput = $('ticketQtyInput');
-        if (qtyInput) qtyInput.addEventListener('input', updateTicketTotal);
+        if (qtyInput) {
+            qtyInput.addEventListener('input', () => updateTicketTotal(false));
+            qtyInput.addEventListener('change', () => updateTicketTotal(true));
+            qtyInput.addEventListener('blur', () => updateTicketTotal(true));
+        }
 
         const form = $('ticketReserveForm');
         if (form) {
             form.addEventListener('submit', (e) => {
                 e.preventDefault();
-                updateTicketTotal();
+                updateTicketTotal(true);
                 const qty = parseInt($('ticketQtyInput').value, 10) || 1;
                 const dayRadio = document.querySelector('input[name="ticketDay"]:checked');
                 const dayText = selectedTicket.name.indexOf('單日') !== -1 && dayRadio ? '（' + dayRadio.value + '）' : '';
@@ -177,7 +205,10 @@
             el.addEventListener('click', closeTicketModal);
         });
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeTicketModal();
+            if (e.key === 'Escape') {
+                closeTicketModal();
+                closeMobileNav();
+            }
         });
 
         // 訂閱跨頁即時狀態 (被動觀察者，不啟動計時器)

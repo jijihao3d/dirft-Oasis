@@ -13,8 +13,8 @@
             color: '#8AB8A8',
             deepColor: '#2D6A5B',
             glowColor: 'rgba(138, 184, 168, 0.45)',
-            motif: '植物園鍛鐵玻璃穹頂溫室',
-            location: '北側青苔山丘'
+            motif: '沉水黑膠 × 青苔古石拱海灣',
+            location: '西側古石拱海灣'
         },
         voyage: {
             id: 'voyage',
@@ -23,8 +23,8 @@
             color: '#F45D1C',
             deepColor: '#B84318',
             glowColor: 'rgba(244, 93, 28, 0.45)',
-            motif: '超現實沉水黑膠波浪拱門',
-            location: '東側綠洲湖畔'
+            motif: '巨型赤陶黑膠 × 希臘女神雕像岸',
+            location: '東側雕像湖灣'
         }
     };
 
@@ -33,21 +33,23 @@
             id: 'official',
             code: 'POS #01',
             name: '游離溫室',
-            fullName: '官方周邊溫室 · 游離溫室',
+            shortRole: '官方周邊',
+            fullName: '官方周邊 · 游離溫室',
             enName: 'OFFICIAL MERCH PAVILION',
             accent: '#C8A97E',
-            location: '中央西側鍛鐵廣場',
-            tagline: '主視覺延伸典藏選物 · 彩繪玻璃溫室旗艦攤',
+            location: '中央石拱草坡土徑',
+            tagline: '主視覺延伸典藏選物 · 中央海灣石拱岸畔旗艦攤',
             baseWaitPerPerson: 0.36
         },
         artist: {
             id: 'artist',
             code: 'POS #02',
             name: '聲波拱廊',
-            fullName: '樂團周邊拱廊 · 聲波拱廊',
+            shortRole: '樂團周邊',
+            fullName: '樂團周邊 · 聲波拱廊',
             enName: 'ARTIST MERCH BAZAAR',
             accent: '#D85627',
-            location: '中央南側石拱長廊',
+            location: '東側草坡黑膠露台',
             tagline: '17 組參演樂團限定彩膠 / 卡帶 / 巡迴周邊寄售',
             baseWaitPerPerson: 0.38
         }
@@ -64,7 +66,7 @@
         { label: '開場午後', time: '13:15', day: 1, minutes: 13 * 60 + 15, mood: '晨光油畫' },
         { label: '光影交錯', time: '16:20', day: 1, minutes: 16 * 60 + 20, mood: '晴空微風' },
         { label: '夕暮尖峰', time: '18:20', day: 1, minutes: 18 * 60 + 20, mood: '赤陶黃昏' },
-        { label: '星雲夜場', time: '21:15', day: 1, minutes: 21 * 60 + 15, mood: '銀河夜幕' }
+        { label: '星雲夜場', time: '21:15', day: 1, minutes: 21 * 60 + 15, mood: '星雲銀河' }
     ];
 
     /* 演出時間皆以分鐘儲存：每場整點開演至 :55，最後 5 分鐘為換場調音 */
