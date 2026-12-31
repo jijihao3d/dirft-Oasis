@@ -768,6 +768,15 @@
             renderBoothModal();
         });
 
+        // 防止頁內迷你 POS 賣出與一鍵補貨手抖連點重複扣庫存／重複加庫存
+        const actionCooldowns = Object.create(null);
+        const canTriggerAction = (actionKey, cooldownMs) => {
+            const now = Date.now();
+            if (now - (actionCooldowns[actionKey] || 0) < (cooldownMs || 350)) return false;
+            actionCooldowns[actionKey] = now;
+            return true;
+        };
+
         // 全頁事件委派
         document.addEventListener('click', (e) => {
             const openBooth = e.target.closest('[data-open-booth]');
@@ -787,7 +796,9 @@
 
             const restock = e.target.closest('[data-restock-id]');
             if (restock && STORE.getState().viewMode === 'organizer') {
-                STORE.restockProduct(restock.dataset.restockId, 15);
+                const pid = restock.dataset.restockId;
+                if (!canTriggerAction('restock:' + pid, 350)) return;
+                STORE.restockProduct(pid, 15, 'ui_restock_' + pid + '_' + Date.now());
                 return;
             }
 
@@ -802,7 +813,14 @@
 
             const qSell = e.target.closest('[data-qpos-sell]');
             if (qSell && STORE.getState().viewMode === 'organizer') {
-                STORE.checkoutOrder(qposBooth, [{ id: qSell.dataset.qposSell, qty: 1 }], '頁內迷你 POS');
+                const pid = qSell.dataset.qposSell;
+                if (!canTriggerAction('qpos:' + qposBooth + ':' + pid, 350)) return;
+                STORE.checkoutOrder(
+                    qposBooth,
+                    [{ id: pid, qty: 1 }],
+                    '頁內迷你 POS',
+                    'ui_qpos_' + qposBooth + '_' + pid + '_' + Date.now()
+                );
                 return;
             }
 

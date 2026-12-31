@@ -7,6 +7,16 @@
 
     let activeBooth = 'official';
     const carts = { official: {}, artist: {} }; // 分攤獨立保留未結收據草稿，切換 Tab 絕不無預警清空
+    function makeOrderKey(prefix) {
+        return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    }
+    const draftOrderIds = {
+        official: makeOrderKey('pos_off'),
+        artist: makeOrderKey('pos_art')
+    };
+    let isCheckingOut = false;
+    let lastCheckoutAt = 0;
+    const restockCooldowns = Object.create(null);
     let clampBannerText = '';
     let clampBannerUntil = 0;
     let lastCatalogKey = '';
@@ -265,7 +275,14 @@
             const add = e.target.closest('[data-add]');
             if (add) { addToCart(add.dataset.add); return; }
             const restock = e.target.closest('[data-restock]');
-            if (restock) { STORE.restockProduct(restock.dataset.restock, 15); return; }
+            if (restock) {
+                const pid = restock.dataset.restock;
+                const now = Date.now();
+                if (now - (restockCooldowns[pid] || 0) < 350) return;
+                restockCooldowns[pid] = now;
+                STORE.restockProduct(pid, 15, 'pos_restock_' + pid + '_' + now);
+                return;
+            }
             const dec = e.target.closest('[data-dec]');
             if (dec) { updateCartQty(dec.dataset.dec, -1); return; }
             const inc = e.target.closest('[data-inc]');
@@ -274,11 +291,14 @@
 
         $('clearCartBtn').addEventListener('click', () => {
             carts[activeBooth] = {};
+            draftOrderIds[activeBooth] = makeOrderKey('pos_' + activeBooth);
             clearClampBanner();
             renderAll();
         });
 
         $('checkoutBtn').addEventListener('click', () => {
+            const now = Date.now();
+            if (isCheckingOut || now - lastCheckoutAt < 350) return;
             const adjustedNow = clampCartToStock();
             if (adjustedNow.length > 0) {
                 $('checkoutFeedback').textContent = '⚠ 遠端庫存剛發生異動，明細已更新，請確認新總額後再按一次出單。';
@@ -287,15 +307,25 @@
             }
             const cart = getActiveCart();
             const items = Object.keys(cart).map((id) => ({ id, qty: cart[id] }));
-            const res = STORE.checkoutOrder(activeBooth, items, DATA.BOOTHS[activeBooth].code + ' 航空箱終端');
-            if (res.ok) {
-                carts[activeBooth] = {};
-                clearClampBanner();
-                $('checkoutFeedback').textContent = '✓ 已蓋印 ' + res.transaction.id + ' · 即時同步 LIVE 綠洲';
-                renderAll();
-                setTimeout(() => { $('checkoutFeedback').textContent = ''; }, 4200);
-            } else {
-                $('checkoutFeedback').textContent = '無法結帳：請確認商品仍有庫存且攤位營業中。';
+            if (items.length === 0) return;
+
+            isCheckingOut = true;
+            try {
+                const idemKey = draftOrderIds[activeBooth];
+                const res = STORE.checkoutOrder(activeBooth, items, DATA.BOOTHS[activeBooth].code + ' 航空箱終端', idemKey);
+                if (res.ok) {
+                    lastCheckoutAt = Date.now();
+                    carts[activeBooth] = {};
+                    draftOrderIds[activeBooth] = makeOrderKey('pos_' + activeBooth);
+                    clearClampBanner();
+                    $('checkoutFeedback').textContent = (res.idempotentReplay ? '✓ 沿用已蓋印訂單 ' : '✓ 已蓋印 ') + res.transaction.id + ' · 即時同步 LIVE 綠洲';
+                    renderAll();
+                    setTimeout(() => { $('checkoutFeedback').textContent = ''; }, 4200);
+                } else {
+                    $('checkoutFeedback').textContent = '無法結帳：請確認商品仍有庫存且攤位營業中。';
+                }
+            } finally {
+                isCheckingOut = false;
             }
         });
 

@@ -17,10 +17,13 @@
 
     const LEADER_TTL = 3500;
     const LEADER_HEARTBEAT = 1400;
+    const MUTATION_TTL_MS = 5 * 60 * 1000;
+    const MAX_SEEN_MUTATIONS = 500;
+    const MAX_IDEMPOTENCY_RECORDS = 60;
 
     const listeners = new Set();
     const saleListeners = new Set();
-    const seenMutations = new Set();
+    const seenMutations = new Map();
     const tabId = 'tab_' + Math.random().toString(36).slice(2, 9);
     let mutationSeq = 0;
     let txSeq = 0;
@@ -131,8 +134,28 @@
             },
             inventory,
             transactions: DATA.INITIAL_TRANSACTIONS.slice(),
-            lastSaleEvent: null
+            lastSaleEvent: null,
+            processedOrders: [],
+            processedRestocks: []
         };
+    }
+
+    function sanitizeIdempotencyList(list) {
+        if (!Array.isArray(list)) return [];
+        const out = [];
+        const seen = new Set();
+        for (let i = 0; i < list.length && out.length < MAX_IDEMPOTENCY_RECORDS; i += 1) {
+            const item = list[i];
+            if (!item || typeof item !== 'object' || typeof item.key !== 'string' || !item.key) continue;
+            if (seen.has(item.key)) continue;
+            seen.add(item.key);
+            out.push(item);
+        }
+        return out;
+    }
+
+    function mergeIdempotencyLists(primary, secondary) {
+        return sanitizeIdempotencyList((Array.isArray(primary) ? primary : []).concat(Array.isArray(secondary) ? secondary : []));
     }
 
     function loadSharedState() {
@@ -168,7 +191,9 @@
                 },
                 inventory: mergedInventory,
                 transactions: Array.isArray(parsed.transactions) ? parsed.transactions.slice(0, 40) : fresh.transactions,
-                lastSaleEvent: parsed.lastSaleEvent || null
+                lastSaleEvent: parsed.lastSaleEvent || null,
+                processedOrders: sanitizeIdempotencyList(parsed.processedOrders),
+                processedRestocks: sanitizeIdempotencyList(parsed.processedRestocks)
             };
         } catch (err) {
             return fresh;
@@ -225,6 +250,7 @@
     let clockTimer = null;
     let simTimer = null;
     let decayTimer = null;
+    let lifecycleBound = false;
     let lastKnownSaleId = sharedState.lastSaleEvent ? sharedState.lastSaleEvent.id : null;
 
     function nextMutationId() {
@@ -236,10 +262,16 @@
 
     function rememberMutation(id) {
         if (!id) return false;
+        const now = Date.now();
+        seenMutations.forEach((ts, key) => {
+            if (now - ts > MUTATION_TTL_MS) {
+                seenMutations.delete(key);
+            }
+        });
         if (seenMutations.has(id)) return true;
-        seenMutations.add(id);
-        if (seenMutations.size > 160) {
-            const first = seenMutations.values().next().value;
+        seenMutations.set(id, now);
+        while (seenMutations.size > MAX_SEEN_MUTATIONS) {
+            const first = seenMutations.keys().next().value;
             seenMutations.delete(first);
         }
         return false;
@@ -298,9 +330,13 @@
                     sharedState.inventory = latestDisk.inventory;
                     sharedState.transactions = latestDisk.transactions;
                     sharedState.lastSaleEvent = latestDisk.lastSaleEvent;
+                    sharedState.processedOrders = latestDisk.processedOrders;
+                    sharedState.processedRestocks = latestDisk.processedRestocks;
                 }
             } else {
                 sharedState.opsUpdatedAt = now;
+                sharedState.processedOrders = mergeIdempotencyLists(sharedState.processedOrders, latestDisk.processedOrders);
+                sharedState.processedRestocks = mergeIdempotencyLists(sharedState.processedRestocks, latestDisk.processedRestocks);
                 if ((latestDisk.clockUpdatedAt || 0) > (sharedState.clockUpdatedAt || 0)) {
                     sharedState.clockUpdatedAt = latestDisk.clockUpdatedAt;
                     sharedState.clock = latestDisk.clock;
@@ -384,7 +420,9 @@
             } : sharedState.booths,
             inventory: acceptOps ? mergedInventory : sharedState.inventory,
             transactions: acceptOps ? (Array.isArray(nextState.transactions) ? nextState.transactions.slice(0, 40) : []) : sharedState.transactions,
-            lastSaleEvent: acceptOps ? (nextState.lastSaleEvent || null) : sharedState.lastSaleEvent
+            lastSaleEvent: acceptOps ? (nextState.lastSaleEvent || null) : sharedState.lastSaleEvent,
+            processedOrders: acceptOps ? mergeIdempotencyLists(nextState.processedOrders, sharedState.processedOrders) : sharedState.processedOrders,
+            processedRestocks: acceptOps ? mergeIdempotencyLists(nextState.processedRestocks, sharedState.processedRestocks) : sharedState.processedRestocks
         };
 
         // 關鍵修正：同步重設本分頁計時器，徹底根除幽靈計時器 (Zombie Timer)
@@ -920,7 +958,25 @@
         notify(meta);
     }
 
-    function restockProduct(productId, delta) {
+    function findProcessedRecord(list, key) {
+        if (!Array.isArray(list) || !key) return null;
+        for (let i = 0; i < list.length; i += 1) {
+            if (list[i] && list[i].key === key) return list[i];
+        }
+        return null;
+    }
+
+    function restockProduct(productId, delta, requestId) {
+        const reqKey = typeof requestId === 'string' && requestId.trim() ? requestId.trim() : null;
+        if (reqKey) {
+            const disk = loadSharedState();
+            const hit = findProcessedRecord(sharedState.processedRestocks, reqKey) || findProcessedRecord(disk.processedRestocks, reqKey);
+            if (hit) {
+                sharedState.processedRestocks = mergeIdempotencyLists([hit], sharedState.processedRestocks);
+                return { ok: true, idempotentReplay: true, stock: hit.stock };
+            }
+        }
+
         const inv = sharedState.inventory[productId];
         const product = getProductById(productId);
         if (!inv || !product) return { ok: false, reason: 'not_found' };
@@ -929,13 +985,49 @@
         if (inv.stock > inv.maxStock) {
             inv.maxStock = inv.stock;
         }
+        if (reqKey) {
+            sharedState.processedRestocks = mergeIdempotencyLists(
+                [{ key: reqKey, productId, stock: inv.stock, at: Date.now() }],
+                sharedState.processedRestocks
+            );
+        }
         const meta = { type: 'restock', productId, boothId: product.booth, delta: amount };
         persistShared(meta);
         notify(meta);
         return { ok: true, stock: inv.stock };
     }
 
-    function checkoutOrder(boothId, cartItems, sourceLabel) {
+    function setProductStock(productId, targetStock) {
+        const inv = sharedState.inventory[productId];
+        const product = getProductById(productId);
+        if (!inv || !product) return { ok: false, reason: 'not_found' };
+        const parsed = Number(targetStock);
+        if (!Number.isFinite(parsed)) return { ok: false, reason: 'invalid_stock' };
+        const nextStock = Math.max(0, Math.floor(parsed));
+        if (inv.stock === nextStock) {
+            return { ok: true, unchanged: true, stock: inv.stock };
+        }
+        inv.stock = nextStock;
+        if (inv.stock > inv.maxStock) {
+            inv.maxStock = inv.stock;
+        }
+        const meta = { type: 'setStock', productId, boothId: product.booth, stock: inv.stock };
+        persistShared(meta);
+        notify(meta);
+        return { ok: true, stock: inv.stock };
+    }
+
+    function checkoutOrder(boothId, cartItems, sourceLabel, idempotencyKey) {
+        const idemKey = typeof idempotencyKey === 'string' && idempotencyKey.trim() ? idempotencyKey.trim() : null;
+        if (idemKey) {
+            const disk = loadSharedState();
+            const hit = findProcessedRecord(sharedState.processedOrders, idemKey) || findProcessedRecord(disk.processedOrders, idemKey);
+            if (hit) {
+                sharedState.processedOrders = mergeIdempotencyLists([hit], sharedState.processedOrders);
+                return { ok: true, idempotentReplay: true, transaction: hit.transaction, event: hit.event };
+            }
+        }
+
         if (!DATA.BOOTHS[boothId]) return { ok: false, reason: 'invalid_booth' };
         if (sharedState.booths[boothId].status === 'closed') {
             return { ok: false, reason: 'booth_closed' };
@@ -1005,10 +1097,35 @@
         sharedState.lastSaleEvent = saleEvent;
         lastKnownSaleId = saleEvent.id;
 
+        if (idemKey) {
+            sharedState.processedOrders = mergeIdempotencyLists(
+                [{ key: idemKey, transaction: tx, event: saleEvent, at: Date.now() }],
+                sharedState.processedOrders
+            );
+        }
+
         const meta = { type: 'sale', event: saleEvent };
         persistShared(meta);
         notify(meta);
         return { ok: true, transaction: tx, event: saleEvent };
+    }
+
+    function setWishlistQty(productId, targetQty) {
+        const product = getProductById(productId);
+        if (!product) return { ok: false, reason: 'not_found' };
+        const st = getStockStatus(productId);
+        const cap = Math.min(20, Math.max(0, st.stock));
+        const next = Math.max(0, Math.min(cap, Math.floor(Number(targetQty) || 0)));
+        const cur = wishlistState[productId] || 0;
+        if (cur === next) {
+            return { ok: true, unchanged: true, qty: next };
+        }
+        if (next === 0) delete wishlistState[productId];
+        else wishlistState[productId] = next;
+        const meta = { type: 'wishlist', productId };
+        persistWishlist(meta);
+        notify(meta);
+        return { ok: true, qty: next };
     }
 
     function updateWishlist(productId, delta) {
@@ -1205,11 +1322,14 @@
             }, LEADER_HEARTBEAT);
         }
 
-        if (global.document) {
-            global.document.addEventListener('visibilitychange', evaluateLeadership);
+        if (!lifecycleBound) {
+            lifecycleBound = true;
+            if (global.document) {
+                global.document.addEventListener('visibilitychange', evaluateLeadership);
+            }
+            global.addEventListener('pagehide', releaseLeadership);
+            global.addEventListener('beforeunload', releaseLeadership);
         }
-        global.addEventListener('pagehide', releaseLeadership);
-        global.addEventListener('beforeunload', releaseLeadership);
     }
 
     function subscribe(fn) {
@@ -1246,8 +1366,10 @@
         setViewMode,
         setBoothStatus,
         restockProduct,
+        setProductStock,
         checkoutOrder,
         updateWishlist,
+        setWishlistQty,
         pruneWishlistToStock,
         clearWishlist,
         triggerSimulatedSale,

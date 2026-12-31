@@ -62,8 +62,9 @@
         }
     }
 
-    /* ── 獨立票券預約彈窗 (完整重置 + 單日場次選擇 + 不干擾 Backspace 輸入的數量夾限) ── */
+    /* ── 獨立票券預約彈窗 (完整重置 + 單日場次選擇 + 冪等防重複編號) ── */
     let ticketTriggerEl = null;
+    let lastReservation = null;
 
     function updateTicketTotal(normalizeField) {
         const qtyInput = $('ticketQtyInput');
@@ -86,6 +87,7 @@
     function openTicketModal(name, price, triggerEl) {
         ticketTriggerEl = triggerEl || document.activeElement;
         selectedTicket = { name: name || '雙日通行票', price: Number(price) || 3500 };
+        lastReservation = null;
         const modal = $('ticketModal');
         if (!modal) return;
 
@@ -192,11 +194,17 @@
                 const qty = parseInt($('ticketQtyInput').value, 10) || 1;
                 const dayRadio = document.querySelector('input[name="ticketDay"]:checked');
                 const dayText = selectedTicket.name.indexOf('單日') !== -1 && dayRadio ? '（' + dayRadio.value + '）' : '';
-                const serial = 'DO-' + String(Math.floor(10000 + Math.random() * 89999));
+                const emailVal = (($('ticketEmailInput') && $('ticketEmailInput').value) || '').trim().toLowerCase();
+                const fingerprint = [selectedTicket.name, dayText, qty, emailVal].join('|');
+                const isReplay = Boolean(lastReservation && lastReservation.fingerprint === fingerprint);
+                const serial = isReplay
+                    ? lastReservation.serial
+                    : 'DO-' + String(Math.floor(10000 + Math.random() * 89999));
+                lastReservation = { fingerprint, serial };
                 const msg = $('ticketSuccessMsg');
                 if (msg) {
                     msg.style.display = 'block';
-                    msg.textContent = '✦ 已蓋印預約編號 ' + serial + '：' + selectedTicket.name + dayText + ' × ' + qty + ' 張，預估 ' + STORE.formatCurrency(selectedTicket.price * qty) + '。（此為音樂祭展示流程，未實際扣款）';
+                    msg.textContent = '✦ 已蓋印預約編號 ' + serial + '：' + selectedTicket.name + dayText + ' × ' + qty + ' 張，預估 ' + STORE.formatCurrency(selectedTicket.price * qty) + (isReplay ? '。（已沿用相同預約編號，無重複登記）' : '。（此為音樂祭展示流程，未實際扣款）');
                 }
             });
         }
